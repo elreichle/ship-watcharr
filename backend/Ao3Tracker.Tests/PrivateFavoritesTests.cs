@@ -52,6 +52,20 @@ public class PrivateFavoritesTests : IDisposable
         Assert.False(Status(await _host.NewPrivateFavoritesRequest(emma).GetStatus(default)).HasPin);
     }
 
+    [Fact]
+    public async Task Wrong_passwords_here_count_toward_the_account_lockout()
+    {
+        var emma = await SeedUserAsync();
+
+        for (var i = 0; i < 5; i++)
+            await _host.NewPrivateFavoritesRequest(emma).SetPin(new("not it", Pin), default);
+
+        var result = await _host.NewPrivateFavoritesRequest(emma).SetPin(new(Password, Pin), default);
+
+        Assert.Equal(429, Assert.IsType<ObjectResult>(result.Result).StatusCode);
+        Assert.False(Status(await _host.NewPrivateFavoritesRequest(emma).GetStatus(default)).HasPin);
+    }
+
     [Theory]
     [InlineData("123")]
     [InlineData("1234567890123")]
@@ -374,6 +388,8 @@ public class PrivateFavoritesTests : IDisposable
         {
             var users = services.GetRequiredService<UserManager<ApplicationUser>>();
             var stored = await users.FindByIdAsync(user.Id);
+            // As UserManager.CreateAsync would leave an account created through registration.
+            await users.SetLockoutEnabledAsync(stored!, true);
             var result = await users.AddPasswordAsync(stored!, Password);
             Assert.True(result.Succeeded);
         });
