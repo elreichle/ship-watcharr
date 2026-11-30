@@ -1060,6 +1060,29 @@
     fill: currentColor;
   }
 
+  /* A shut padlock is coloured like a pressed heart but not filled: a solid lock reads as a block. */
+  .private-toggle[aria-pressed='true'] .sw-icon {
+    fill: none;
+  }
+
+  .private-favorites-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--size-2-3);
+    align-items: center;
+    margin-bottom: var(--size-4-3);
+    color: var(--text-muted);
+  }
+
+  .private-favorites-bar input {
+    width: 8em;
+  }
+
+  .private-favorites-bar .error {
+    flex-basis: 100%;
+    margin: 0;
+  }
+
   .work-detail-favorite {
     display: inline-flex;
     gap: var(--size-2-2);

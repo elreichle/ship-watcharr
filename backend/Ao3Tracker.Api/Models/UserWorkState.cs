@@ -36,6 +36,14 @@ public class UserWorkState
     /// </summary>
     public DateTime? FavoritedAt { get; set; }
 
+    /// <summary>
+    /// Whether this favorite is kept behind the reader's PIN. Only ever true on a favorite: taking
+    /// the mark off takes this with it. While the reader's private favorites are locked, the work is
+    /// left out of everything they are shown, as though they had never saved it, and the server never
+    /// sends it at all. See <c>PrivateFavoritesLock</c>.
+    /// </summary>
+    public bool IsPrivate { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;
 }

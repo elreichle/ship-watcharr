@@ -14,6 +14,7 @@ import { formatDate, formatDateTime } from '../format';
 import { READING_STATUS_LABELS } from '../readingStatus';
 import { warningChipClass } from '../warnings';
 import { FavoriteToggle } from './FavoriteToggle';
+import { PrivateToggle } from './PrivateToggle';
 import { RatingStars } from './RatingStars';
 
 /** Matches `MaxNoteLength` on `UserWorkState.Note`, so an over-long note is refused here first. */
@@ -36,6 +37,8 @@ interface WorkCardProps {
   onStateChange: (next: WorkState) => void;
   /** A write to this work that was refused, shown under the marks it belongs to. */
   stateError?: string;
+  /** Whether the reader has a PIN, so a favorite can be made private. */
+  canMakePrivate?: boolean;
   /** The note editor, when it is this card's turn to show it. */
   noteEditor: {
     open: boolean;
@@ -49,7 +52,7 @@ interface WorkCardProps {
   };
 }
 
-export function WorkCard({ work, onStateChange, stateError, noteEditor }: WorkCardProps) {
+export function WorkCard({ work, onStateChange, stateError, canMakePrivate = false, noteEditor }: WorkCardProps) {
   return (
     // The status rides the card so the one the reader is in the middle of can carry the reading
     // spine — see .work-card[data-status='Reading'].
@@ -146,8 +149,17 @@ export function WorkCard({ work, onStateChange, stateError, noteEditor }: WorkCa
         <FavoriteToggle
           title={work.title}
           value={work.state.isFavorite}
-          onChange={(isFavorite) => onStateChange({ ...work.state, isFavorite })}
+          onChange={(isFavorite) =>
+            onStateChange({ ...work.state, isFavorite, isPrivate: isFavorite && work.state.isPrivate })
+          }
         />
+        {work.state.isFavorite && (canMakePrivate || work.state.isPrivate) && (
+          <PrivateToggle
+            title={work.title}
+            value={work.state.isPrivate}
+            onChange={(isPrivate) => onStateChange({ ...work.state, isPrivate })}
+          />
+        )}
         <select
           aria-label={`Reading status for ${work.title}`}
           value={work.state.status}

@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Ao3Tracker.Api.Data;
 using Ao3Tracker.Api.Dtos;
 using Ao3Tracker.Api.Models;
+using Ao3Tracker.Api.Services.PrivateFavorites;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -188,7 +189,7 @@ public class SavedFiltersController : ControllerBase
     {
         var matching = await WorkQueries
             .ApplyFilter(
-                WorkQueries.Library(_db, userId, filter.ShipId),
+                WorkQueries.Library(_db, userId, filter.ShipId, await this.ShowsPrivateFavoritesAsync(ct)),
                 filter,
                 WorkQueries.StatesOf(_db, userId))
             .CountAsync(ct);

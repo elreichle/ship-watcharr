@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Ao3Tracker.Api.Data;
 using Ao3Tracker.Api.Dtos;
 using Ao3Tracker.Api.Models;
+using Ao3Tracker.Api.Services.PrivateFavorites;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -50,7 +51,7 @@ public class LookupsController : ControllerBase
 
         // Only languages that appear in this reader's library. Offering AO3's full language list
         // would fill the picker with choices that match nothing here.
-        var languages = await WorkQueries.Library(_db, userId, shipId: null)
+        var languages = await WorkQueries.Library(_db, userId, shipId: null, await this.ShowsPrivateFavoritesAsync(ct))
             .Where(w => w.LanguageCode != null && w.LanguageName != null)
             .Select(w => new { Code = w.LanguageCode!, Name = w.LanguageName! })
             .Distinct()
@@ -102,7 +103,7 @@ public class LookupsController : ControllerBase
 
         // Compared as ids rather than as entities: an id subquery becomes a plain IN (...), which
         // both providers translate, while Contains() over an entity queryable does not reliably.
-        var libraryWorkIds = WorkQueries.Library(_db, userId, shipId: null).Select(w => w.Id);
+        var libraryWorkIds = WorkQueries.Library(_db, userId, shipId: null, await this.ShowsPrivateFavoritesAsync(ct)).Select(w => w.Id);
 
         var tags = _db.Tags.Where(t => t.Works.Any(wt => libraryWorkIds.Contains(wt.WorkId)));
         if (tagType is Ao3TagType only) tags = tags.Where(t => t.Type == only);
@@ -129,7 +130,7 @@ public class LookupsController : ControllerBase
     {
         var userId = CurrentUserId;
 
-        var libraryWorkIds = WorkQueries.Library(_db, userId, shipId: null).Select(w => w.Id);
+        var libraryWorkIds = WorkQueries.Library(_db, userId, shipId: null, await this.ShowsPrivateFavoritesAsync(ct)).Select(w => w.Id);
 
         var pseuds = _db.Ao3Pseuds.Where(p => p.Works.Any(wa => libraryWorkIds.Contains(wa.WorkId)));
 

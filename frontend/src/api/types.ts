@@ -205,6 +205,26 @@ export interface WorkState {
    * state carrying `isFavorite: true` keeps the date it already has rather than moving it.
    */
   favoritedAt: string | null;
+  /**
+   * Whether the favorite is kept behind the reader's PIN. Only ever true on a favorite. While the
+   * reader is locked the server leaves such works out of every answer, so a page only ever sees
+   * this true while unlocked, or on the save that has just made one private.
+   */
+  isPrivate: boolean;
+}
+
+/** Where this browser stands with the reader's private favorites. */
+export interface PrivateFavoritesStatus {
+  /** Whether a PIN is set. No favorite can be private before one is. */
+  hasPin: boolean;
+  /** Whether this browser can see private favorites right now. */
+  unlocked: boolean;
+  /** When this browser's unlock runs out; null while locked. */
+  unlockedUntil: string | null;
+  /** When PIN entry opens again after too many wrong PINs; null when it is open. */
+  lockedOutUntil: string | null;
+  /** How many private favorites there are; null while locked, so a locked screen cannot tell. */
+  privateCount: number | null;
 }
 
 export type ReadingStatus = 'None' | 'ToRead' | 'Reading' | 'Read' | 'Dropped';

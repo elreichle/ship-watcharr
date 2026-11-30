@@ -225,6 +225,18 @@ namespace Ao3Tracker.Api.Data.Migrations.Postgres
                     b.Property<bool>("PhoneNumberConfirmed")
                         .HasColumnType("boolean");
 
+                    b.Property<int>("PrivatePinFailedCount")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("PrivatePinHash")
+                        .HasColumnType("text");
+
+                    b.Property<DateTime?>("PrivatePinLockedUntil")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PrivatePinStamp")
+                        .HasColumnType("text");
+
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("text");
 
@@ -857,6 +869,9 @@ namespace Ao3Tracker.Api.Data.Migrations.Postgres
 
                     b.Property<DateTime?>("FavoritedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsPrivate")
+                        .HasColumnType("boolean");
 
                     b.Property<string>("Note")
                         .HasMaxLength(4000)

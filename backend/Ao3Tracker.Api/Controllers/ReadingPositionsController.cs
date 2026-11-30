@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Ao3Tracker.Api.Data;
 using Ao3Tracker.Api.Dtos;
 using Ao3Tracker.Api.Models;
+using Ao3Tracker.Api.Services.PrivateFavorites;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -118,6 +119,8 @@ public class ReadingPositionsController : ControllerBase
     /// Reachable rather than in the library, for the reason the download request gives: a work
     /// that has left a followed tag is still one this reader may be halfway through.
     /// </summary>
-    private Task<bool> IsReachableAsync(string userId, long workId, CancellationToken ct) =>
-        WorkQueries.Reachable(_db, userId, shipId: null).AnyAsync(w => w.Id == workId, ct);
+    /// A private favorite is out of reach while locked, like everywhere else.
+    private async Task<bool> IsReachableAsync(string userId, long workId, CancellationToken ct) =>
+        await WorkQueries.Reachable(_db, userId, shipId: null, await this.ShowsPrivateFavoritesAsync(ct))
+            .AnyAsync(w => w.Id == workId, ct);
 }

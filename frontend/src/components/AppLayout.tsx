@@ -5,6 +5,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import { ErrorBoundary } from './ErrorBoundary';
 import { Icon } from './Icon';
 import { NotificationsProvider } from './NotificationsProvider';
+import { PrivateFavoritesProvider } from './PrivateFavoritesProvider';
 import { Sidebar } from './Sidebar';
 
 const SIDEBAR_KEY = 'shipwatcharr.sidebar';
@@ -86,6 +87,7 @@ export function AppLayout() {
     // The provider wraps the whole shell rather than the sidebar alone: the badge and the
     // notifications page under `Outlet` read the same count, and marking a row read on the page is
     // what has to drop it in the sidebar.
+    <PrivateFavoritesProvider>
     <NotificationsProvider>
       <div
         className="app-shell"
@@ -128,5 +130,6 @@ export function AppLayout() {
         </div>
       </div>
     </NotificationsProvider>
+    </PrivateFavoritesProvider>
   );
 }

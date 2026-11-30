@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthContext';
+import { usePrivateFavorites } from '../components/PrivateFavoritesProvider';
 import type { AccountEmail } from '../api/types';
 
 export function AccountSettingsPage() {
@@ -23,6 +24,37 @@ export function AccountSettingsPage() {
   const [emailMessage, setEmailMessage] = useState<string | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [savingEmail, setSavingEmail] = useState(false);
+
+  const { status: privateStatus, apply: applyPrivateStatus } = usePrivateFavorites();
+  const [pinPassword, setPinPassword] = useState('');
+  const [pin, setPin] = useState('');
+  const [confirmPin, setConfirmPin] = useState('');
+  const [pinMessage, setPinMessage] = useState<string | null>(null);
+  const [pinError, setPinError] = useState<string | null>(null);
+  const [savingPin, setSavingPin] = useState(false);
+
+  const onSubmitPin = async (e: FormEvent) => {
+    e.preventDefault();
+    setPinError(null);
+    setPinMessage(null);
+    if (pin !== confirmPin) {
+      setPinError('PIN and confirmation do not match.');
+      return;
+    }
+    const hadPin = privateStatus?.hasPin ?? false;
+    setSavingPin(true);
+    try {
+      applyPrivateStatus(await api.setPrivatePin(pinPassword, pin));
+      setPinPassword('');
+      setPin('');
+      setConfirmPin('');
+      setPinMessage(hadPin ? 'PIN changed. Other browsers are locked until it is entered there.' : 'PIN set.');
+    } catch (err) {
+      setPinError(err instanceof ApiError ? err.message : 'Failed to save your PIN.');
+    } finally {
+      setSavingPin(false);
+    }
+  };
 
   const loadEmail = () => {
     api
@@ -171,6 +203,71 @@ export function AccountSettingsPage() {
           )}
           <button type="submit" disabled={savingPassword}>
             {savingPassword ? 'Saving…' : 'Save password'}
+          </button>
+        </form>
+      </section>
+
+      <section>
+        <h2>Private favorites PIN</h2>
+        <form onSubmit={onSubmitPin}>
+          <p className="hint">
+            Favorites are public to you by default. With a PIN set, the padlock beside a
+            favorite’s heart makes it private: it disappears from Works, Favorites, Downloads,
+            Notifications and Stats until the PIN is entered on the Favorites page. Entering it
+            shows them for 30 minutes, or until you lock again or sign out.
+            {privateStatus?.hasPin && ' Forgot it? Set a new one here with your account password.'}
+          </p>
+          <label>
+            Account password
+            <input
+              type="password"
+              autoComplete="current-password"
+              value={pinPassword}
+              onChange={(e) => setPinPassword(e.target.value)}
+              required
+            />
+          </label>
+          <label>
+            {privateStatus?.hasPin ? 'New PIN' : 'PIN'}
+            <input
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              pattern="[0-9]{4,12}"
+              minLength={4}
+              maxLength={12}
+              value={pin}
+              onChange={(e) => setPin(e.target.value.replace(/\D/g, ''))}
+              required
+            />
+          </label>
+          <label>
+            Confirm PIN
+            <input
+              type="password"
+              inputMode="numeric"
+              autoComplete="off"
+              pattern="[0-9]{4,12}"
+              minLength={4}
+              maxLength={12}
+              value={confirmPin}
+              onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, ''))}
+              required
+            />
+          </label>
+          <p className="hint">4 to 12 digits.</p>
+          {pinMessage && (
+            <p className="success" role="status">
+              {pinMessage}
+            </p>
+          )}
+          {pinError && (
+            <p className="error" role="alert">
+              {pinError}
+            </p>
+          )}
+          <button type="submit" disabled={savingPin}>
+            {savingPin ? 'Saving…' : privateStatus?.hasPin ? 'Change PIN' : 'Set PIN'}
           </button>
         </form>
       </section>

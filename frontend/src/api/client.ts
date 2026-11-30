@@ -8,6 +8,7 @@ import type {
   Book,
   Chapter,
   CurrentUser,
+  PrivateFavoritesStatus,
   DatabaseStatus,
   Download,
   DownloadFormat,
@@ -135,7 +136,7 @@ async function request<T>(path: string, init?: RequestInit, isValid?: ResponseCh
       // what made a rejected password look like an unexplained 400. Endpoints that hand back a
       // plain { message } -- login, for one -- still fall through to it.
       const details = Object.values(body.errors ?? {}).flat() as string[];
-      message = details.length > 0 ? details.join(' ') : (body.message ?? body.title ?? message);
+      message = details.length > 0 ? details.join(' ') : (body.message ?? body.detail ?? body.title ?? message);
     } catch {
       // response had no JSON body
     }
@@ -179,6 +180,24 @@ export const api = {
     }),
 
   getAccountPreferences: () => request<AccountPreferences>('/account/preferences'),
+
+  getPrivateFavorites: () => request<PrivateFavoritesStatus>('/account/private-favorites'),
+
+  /** Sets or replaces the PIN. Asks for the account password, which is also how a forgotten PIN is reset. */
+  setPrivatePin: (currentPassword: string, pin: string) =>
+    request<PrivateFavoritesStatus>('/account/private-favorites/pin', {
+      method: 'PUT',
+      body: JSON.stringify({ currentPassword, pin }),
+    }),
+
+  unlockPrivateFavorites: (pin: string) =>
+    request<PrivateFavoritesStatus>('/account/private-favorites/unlock', {
+      method: 'POST',
+      body: JSON.stringify({ pin }),
+    }),
+
+  lockPrivateFavorites: () =>
+    request<PrivateFavoritesStatus>('/account/private-favorites/lock', { method: 'POST' }),
 
   /** Replaces every preference: the endpoint writes all of them from what it is sent. */
   updateAccountPreferences: (preferences: AccountPreferences) =>

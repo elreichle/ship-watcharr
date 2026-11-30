@@ -4,6 +4,8 @@ import { api, ApiError } from '../api/client';
 import type { Ao3TagType, ReadingStatus, WorkDetail, WorkState } from '../api/types';
 import { EmptyState } from '../components/EmptyState';
 import { FavoriteToggle } from '../components/FavoriteToggle';
+import { PrivateToggle } from '../components/PrivateToggle';
+import { usePrivateFavorites } from '../components/PrivateFavoritesProvider';
 import { RemoveFromLibrary } from '../components/RemoveFromLibrary';
 import { Icon } from '../components/Icon';
 import { RatingStars } from '../components/RatingStars';
@@ -56,6 +58,8 @@ export function WorkDetailPage() {
   const { workId: workIdParam } = useParams();
   const workId = Number(workIdParam);
   const navigate = useNavigate();
+  // A private favorite opens only while unlocked, so locking or unlocking reloads the work.
+  const { status: privateStatus, revision: privateRevision } = usePrivateFavorites();
 
   const [work, setWork] = useState<WorkDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -118,7 +122,7 @@ export function WorkDetailPage() {
     return () => {
       current = false;
     };
-  }, [workId]);
+  }, [workId, privateRevision]);
 
   /**
    * Sends the whole state and reconciles the page against what came back. Resolves to whether the
@@ -341,9 +345,18 @@ export function WorkDetailPage() {
               title={work.title}
               value={work.state.isFavorite}
               onChange={(isFavorite) => {
-                void saveState({ ...work.state, isFavorite });
+                void saveState({ ...work.state, isFavorite, isPrivate: isFavorite && work.state.isPrivate });
               }}
             />
+            {work.state.isFavorite && (privateStatus?.hasPin || work.state.isPrivate) && (
+              <PrivateToggle
+                title={work.title}
+                value={work.state.isPrivate}
+                onChange={(isPrivate) => {
+                  void saveState({ ...work.state, isPrivate });
+                }}
+              />
+            )}
             {/* Spelled out beside the heart, as the rating is beside its stars: the date is the
                 one thing the mark knows that a filled glyph cannot say. Keyed on the flag, not the
                 date — a click is shown before the server answers, and the date is the server's. */}
@@ -353,6 +366,7 @@ export function WorkDetailPage() {
                 : work.state.favoritedAt === null
                   ? 'Favorite'
                   : `Favorited ${formatDate(work.state.favoritedAt)}`}
+              {work.state.isFavorite && work.state.isPrivate && ' · private'}
             </span>
           </span>
         </div>

@@ -116,6 +116,9 @@ builder.Services.AddDataProtection()
     .SetApplicationName("Ao3Tracker")
     .PersistKeysToFileSystem(new DirectoryInfo(storagePaths.KeysDirectory));
 
+// ---- Private favorites: the PIN, and the cookie that says this browser has entered it ----
+builder.Services.AddScoped<Ao3Tracker.Api.Services.PrivateFavorites.PrivateFavoritesLock>();
+
 // ---- AO3 credential storage ----
 builder.Services.AddScoped<IAo3InstanceCredentialStore, Ao3InstanceCredentialStore>();
 

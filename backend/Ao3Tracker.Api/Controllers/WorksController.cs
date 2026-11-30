@@ -5,6 +5,7 @@ using Ao3Tracker.Api.Models;
 using Ao3Tracker.Api.Services.AddedWorks;
 using Ao3Tracker.Api.Services.Downloads;
 using Ao3Tracker.Api.Services.Html;
+using Ao3Tracker.Api.Services.PrivateFavorites;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -108,7 +109,8 @@ public class WorksController : ControllerBase
 
         // The page's own ship dropdown outranks the filter's, and the filter's is intersected with
         // the reader's subscriptions rather than trusted — see SavedWorkFilter.ShipId.
-        var query = WorkQueries.Library(_db, userId, shipId ?? filter?.ShipId);
+        var showsPrivate = await this.ShowsPrivateFavoritesAsync(ct);
+        var query = WorkQueries.Library(_db, userId, shipId ?? filter?.ShipId, showsPrivate);
 
         // Closed over rather than called inside an expression tree: EF translates a captured
         // queryable into a correlated subquery, where a method call would not translate at all.
@@ -187,7 +189,7 @@ public class WorksController : ControllerBase
                 // navigation is an invitation to load it without saying whose.
                 State = myStates
                     .Where(s => s.WorkId == w.Id)
-                    .Select(s => new { s.Status, s.Rating, s.Note, s.FavoritedAt })
+                    .Select(s => new { s.Status, s.Rating, s.Note, s.FavoritedAt, s.IsPrivate })
                     .FirstOrDefault(),
             })
             .ToListAsync(ct);
@@ -217,7 +219,7 @@ public class WorksController : ControllerBase
             r.IsRestricted,
             r.State is null
                 ? WorkStateDto.Cleared
-                : new WorkStateDto(r.State.Status.ToString(), r.State.Rating, r.State.Note, r.State.FavoritedAt))).ToList();
+                : new WorkStateDto(r.State.Status.ToString(), r.State.Rating, r.State.Note, r.State.FavoritedAt, r.State.IsPrivate))).ToList();
 
         var totalPages = (int)Math.Ceiling(totalCount / (double)pageSize);
         return Ok(new PagedResult<WorkListItemDto>(items, page, pageSize, totalCount, totalPages));
@@ -251,7 +253,7 @@ public class WorksController : ControllerBase
 
         var watchedShipIds = WorkQueries.WatchedShipIdsOf(_db, userId);
 
-        var row = await WorkQueries.Reachable(_db, userId, shipId: null)
+        var row = await WorkQueries.Reachable(_db, userId, shipId: null, await this.ShowsPrivateFavoritesAsync(ct))
             .Where(w => w.Id == id)
             .Select(w => new
             {
@@ -312,7 +314,7 @@ public class WorksController : ControllerBase
 
                 State = myStates
                     .Where(s => s.WorkId == w.Id)
-                    .Select(s => new { s.Status, s.Rating, s.Note, s.FavoritedAt })
+                    .Select(s => new { s.Status, s.Rating, s.Note, s.FavoritedAt, s.IsPrivate })
                     .FirstOrDefault(),
             })
             .FirstOrDefaultAsync(ct);
@@ -351,7 +353,7 @@ public class WorksController : ControllerBase
             row.LastSeenAt,
             row.State is null
                 ? WorkStateDto.Cleared
-                : new WorkStateDto(row.State.Status.ToString(), row.State.Rating, row.State.Note, row.State.FavoritedAt)));
+                : new WorkStateDto(row.State.Status.ToString(), row.State.Rating, row.State.Note, row.State.FavoritedAt, row.State.IsPrivate)));
     }
 
     // ---- one reader's own state ---------------------------------------------------------------
@@ -370,7 +372,7 @@ public class WorksController : ControllerBase
 
         var state = await WorkQueries.StatesOf(_db, userId)
             .Where(s => s.WorkId == id)
-            .Select(s => new WorkStateDto(s.Status.ToString(), s.Rating, s.Note, s.FavoritedAt))
+            .Select(s => new WorkStateDto(s.Status.ToString(), s.Rating, s.Note, s.FavoritedAt, s.IsPrivate))
             .FirstOrDefaultAsync(ct);
 
         return Ok(state ?? WorkStateDto.Cleared);
@@ -437,6 +439,16 @@ public class WorksController : ControllerBase
             ModelState.AddModelError(
                 nameof(request.Note),
                 $"A note is at most {MaxNoteLength} characters.");
+        }
+
+        // A favorite can only go behind a PIN that exists; otherwise it would vanish with no way to
+        // bring it back short of setting one.
+        if (request.IsFavorite && request.IsPrivate == true
+            && !await _db.Users.AnyAsync(u => u.Id == userId && u.PrivatePinHash != null, ct))
+        {
+            ModelState.AddModelError(
+                nameof(request.IsPrivate),
+                "Set a PIN in Settings → Account before making a favorite private.");
         }
 
         if (!ModelState.IsValid) return ValidationProblem(ModelState);
@@ -506,6 +518,9 @@ public class WorksController : ControllerBase
             // The date is when the mark went on, so a save that keeps the mark keeps the date: every
             // control sends the whole state, and re-rating a favorite is not favoriting it again.
             stored.FavoritedAt = request.IsFavorite ? stored.FavoritedAt ?? now : null;
+            // Omitted keeps what is stored, so a control that knows nothing of privacy cannot make a
+            // private favorite public. Not a favorite, not private.
+            stored.IsPrivate = request.IsFavorite && (request.IsPrivate ?? stored.IsPrivate);
             stored.UpdatedAt = now;
 
             try
@@ -541,7 +556,7 @@ public class WorksController : ControllerBase
 
         if (becameFavorite) await QueueFavoriteDownloadAsync(userId, id, ct);
 
-        return Ok(new WorkStateDto(stored.Status.ToString(), stored.Rating, stored.Note, stored.FavoritedAt));
+        return Ok(new WorkStateDto(stored.Status.ToString(), stored.Rating, stored.Note, stored.FavoritedAt, stored.IsPrivate));
     }
 
     /// <summary>
@@ -552,7 +567,9 @@ public class WorksController : ControllerBase
     /// </summary>
     [HttpPost("{id:long}/remove-from-library")]
     public async Task<IActionResult> RemoveFromLibrary(long id, CancellationToken ct) =>
-        await _addedWorks.RemoveFromLibraryAsync(CurrentUserId, id, ct) ? NoContent() : NotFound();
+        await _addedWorks.RemoveFromLibraryAsync(CurrentUserId, id, await this.ShowsPrivateFavoritesAsync(ct), ct)
+            ? NoContent()
+            : NotFound();
 
     /// <summary>
     /// The download a new favorite asks for, where this reader has said favorites should.
@@ -594,9 +611,13 @@ public class WorksController : ControllerBase
     /// left the tag stays writable, so a reader can still finish it, re-rate it or clear the note
     /// they left on it. Marking one is also what keeps it in their feed, and a state endpoint that
     /// refused would make that unreachable from a work they had never marked.
+    ///
+    /// A private favorite is not reachable while locked, so a locked reader can neither read nor
+    /// change its state, and so cannot take its private mark off without the PIN.
     /// </remarks>
-    private Task<bool> IsInLibraryAsync(string userId, long workId, CancellationToken ct) =>
-        WorkQueries.Reachable(_db, userId, shipId: null).AnyAsync(w => w.Id == workId, ct);
+    private async Task<bool> IsInLibraryAsync(string userId, long workId, CancellationToken ct) =>
+        await WorkQueries.Reachable(_db, userId, shipId: null, await this.ShowsPrivateFavoritesAsync(ct))
+            .AnyAsync(w => w.Id == workId, ct);
 
     /// <summary>
     /// The saved set this request should apply, if any: the one it named, otherwise the caller's
