@@ -73,10 +73,15 @@ public sealed class StoredCopyResolver
     /// file a non-Complete request <i>names</i> is still refused, and the caller labels what it
     /// offers as the earlier copy rather than as the fetch that has not happened.
     /// </remarks>
-    public async Task<StoredCopy> ResolveAsync(int downloadId, string userId, CancellationToken ct)
+    /// <param name="includePrivate">Whether a download of one of the caller's private favorites is
+    /// served. While locked it answers as though the download did not exist.</param>
+    public async Task<StoredCopy> ResolveAsync(int downloadId, string userId, bool includePrivate, CancellationToken ct)
     {
+        var hiddenWorkIds = WorkQueries.HiddenWorkIdsOf(_db, userId);
+
         var request = await _db.Downloads
             .Where(d => d.Id == downloadId && d.UserId == userId)
+            .Where(d => includePrivate || !hiddenWorkIds.Contains(d.WorkId))
             .Select(d => new
             {
                 d.WorkId,

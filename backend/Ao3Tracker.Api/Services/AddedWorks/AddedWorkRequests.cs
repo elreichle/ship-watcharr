@@ -59,7 +59,9 @@ public sealed class AddedWorkRequests
 
         // Through the reader's ships, or an earlier add of this same link — either way a work they
         // can already open, so adding it says nothing about anybody else.
-        var inLibrary = await WorkQueries.Reachable(_db, userId, shipId: null).AnyAsync(w => w.Id == workId, ct);
+        // Private favorites included: this decides what to write, not what to show.
+        var inLibrary = await WorkQueries.Reachable(_db, userId, shipId: null, includePrivate: true)
+            .AnyAsync(w => w.Id == workId, ct);
 
         for (var attempt = 1; ; attempt++)
         {
@@ -121,9 +123,11 @@ public sealed class AddedWorkRequests
     /// <para>Pasting the work's link again is the way back: <see cref="RequestAsync"/> turns the row
     /// into a fresh pending request.</para>
     /// </remarks>
-    public async Task<bool> RemoveFromLibraryAsync(string userId, long workId, CancellationToken ct)
+    /// <param name="includePrivate">Whether the caller's private favorites can be removed, which is
+    /// whether this request has unlocked them. A locked reader cannot reach one to remove it.</param>
+    public async Task<bool> RemoveFromLibraryAsync(string userId, long workId, bool includePrivate, CancellationToken ct)
     {
-        if (!await WorkQueries.Reachable(_db, userId, shipId: null).AnyAsync(w => w.Id == workId, ct))
+        if (!await WorkQueries.Reachable(_db, userId, shipId: null, includePrivate).AnyAsync(w => w.Id == workId, ct))
             return false;
 
         await using var transaction = await _db.Database.BeginTransactionAsync(ct);

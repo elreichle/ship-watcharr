@@ -216,6 +216,18 @@ namespace Ao3Tracker.Api.Data.Migrations.Sqlite
                     b.Property<bool>("PhoneNumberConfirmed")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int>("PrivatePinFailedCount")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("PrivatePinHash")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("PrivatePinLockedUntil")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PrivatePinStamp")
+                        .HasColumnType("TEXT");
+
                     b.Property<string>("SecurityStamp")
                         .HasColumnType("TEXT");
 
@@ -830,6 +842,9 @@ namespace Ao3Tracker.Api.Data.Migrations.Sqlite
 
                     b.Property<DateTime?>("FavoritedAt")
                         .HasColumnType("TEXT");
+
+                    b.Property<bool>("IsPrivate")
+                        .HasColumnType("INTEGER");
 
                     b.Property<string>("Note")
                         .HasMaxLength(4000)

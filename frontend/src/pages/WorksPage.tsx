@@ -10,6 +10,8 @@ import type {
   WorkState,
 } from '../api/types';
 import { AddWorkByLink } from '../components/AddWorkByLink';
+import { PrivateFavoritesBar } from '../components/PrivateFavoritesBar';
+import { usePrivateFavorites } from '../components/PrivateFavoritesProvider';
 import { EmptyState } from '../components/EmptyState';
 import { SkeletonRows } from '../components/Skeleton';
 import { WorkCard } from '../components/WorkCard';
@@ -126,6 +128,10 @@ export function WorksPage({ favorites = false }: WorksPageProps) {
   // Bumped when a work added by its link lands, so the list re-reads without the query changing.
   const [reloadToken, setReloadToken] = useState(0);
   const reloadWorks = useCallback(() => setReloadToken((n) => n + 1), []);
+  // Private favorites come and go with the PIN, and the server decides which are sent, so a lock
+  // or an unlock is a reload.
+  const { status: privateStatus, revision: privateRevision } = usePrivateFavorites();
+  const privateUnlocked = privateStatus?.unlocked ?? false;
   // null means "we could not find out", which is not the same as "you follow none" — saying the
   // latter when the request failed sends someone off to re-add ships they already have.
   const [ships, setShips] = useState<WatchedShip[] | null>(null);
@@ -327,6 +333,7 @@ export function WorksPage({ favorites = false }: WorksPageProps) {
     search,
     waitingForShips,
     reloadToken,
+    privateRevision,
   ]);
 
   /** Writes one card's state into the loaded page, leaving every other card's copy alone. */
@@ -372,6 +379,9 @@ export function WorksPage({ favorites = false }: WorksPageProps) {
         .setWorkState(work.id, next)
         .then((saved) => {
           if (isCurrent()) applyState(work.id, saved);
+          // Made private while locked: the server will not send it again until the PIN is entered,
+          // so the page stops showing it now rather than on the next visit.
+          if (saved.isPrivate && !privateUnlocked) reloadWorks();
           return true;
         })
         .catch((err) => {
@@ -442,6 +452,7 @@ export function WorksPage({ favorites = false }: WorksPageProps) {
     <div className="page">
       <h1>{favorites ? 'Favorites' : 'Works'}</h1>
 
+      {favorites && <PrivateFavoritesBar />}
       {favorites && <AddWorkByLink onAdded={reloadWorks} />}
 
       <div className="works-controls">
@@ -632,6 +643,7 @@ export function WorksPage({ favorites = false }: WorksPageProps) {
                 key={work.id}
                 work={work}
                 stateError={stateErrors[work.id]}
+                canMakePrivate={privateStatus?.hasPin ?? false}
                 onStateChange={(next) => {
                   void saveState(work, next);
                 }}

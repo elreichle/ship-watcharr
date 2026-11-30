@@ -81,7 +81,7 @@ public class StatsQueryTranslationTests
         // still run, and quietly answer differently on two instances holding the same library.
         using var db = Postgres();
 
-        var sql = StatsQueries.WorksByUpdatedMonth(WorkQueries.Library(db, UserId, null)).ToQueryString();
+        var sql = StatsQueries.WorksByUpdatedMonth(WorkQueries.Library(db, UserId, null, includePrivate: false)).ToQueryString();
 
         var extractions = Occurrences(sql, "date_part(");
         Assert.Equal(2, extractions);
@@ -93,7 +93,7 @@ public class StatsQueryTranslationTests
 
     private static Dictionary<string, Func<string>> Queries(AppDbContext db)
     {
-        var library = WorkQueries.Library(db, UserId, shipId: null);
+        var library = WorkQueries.Library(db, UserId, shipId: null, includePrivate: false);
         var states = WorkQueries.StatesOf(db, UserId);
 
         return new Dictionary<string, Func<string>>
@@ -102,8 +102,8 @@ public class StatsQueryTranslationTests
                 .Select(w => (long)w.WordCount).ToQueryString(),
             ["WatchedShips"] = () => StatsQueries.WatchedShips(db, UserId, shipId: null).ToQueryString(),
             ["WatchedShips narrowed"] = () => StatsQueries.WatchedShips(db, UserId, shipId: 7).ToQueryString(),
-            ["PerShip"] = () => StatsQueries.PerShip(db, UserId, shipId: null).ToQueryString(),
-            ["PerShip narrowed"] = () => StatsQueries.PerShip(db, UserId, shipId: 7).ToQueryString(),
+            ["PerShip"] = () => StatsQueries.PerShip(db, UserId, shipId: null, includePrivate: false).ToQueryString(),
+            ["PerShip narrowed"] = () => StatsQueries.PerShip(db, UserId, shipId: 7, includePrivate: false).ToQueryString(),
             ["WorksByUpdatedMonth"] = () => StatsQueries.WorksByUpdatedMonth(library).ToQueryString(),
             ["RatingMix"] = () => StatsQueries.RatingMix(library).ToQueryString(),
             ["KudosDistribution"] = () => StatsQueries.KudosDistribution(library).ToQueryString(),

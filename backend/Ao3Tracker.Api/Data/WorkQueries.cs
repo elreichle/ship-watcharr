@@ -43,21 +43,38 @@ public static class WorkQueries
     /// no ship is named: it belongs to no ship of theirs, so a feed narrowed to one never carries it
     /// unless that ship's listing does as well.
     /// </remarks>
-    public static IQueryable<Work> Reachable(AppDbContext db, string userId, int? shipId)
+    /// <param name="includePrivate">Whether the reader's private favorites are in it. False unless
+    /// this request has unlocked them (<c>PrivateFavoritesLock.IsUnlockedAsync</c>), so a locked
+    /// reader cannot list, open, count or write to one. Server-side work done on the reader's behalf,
+    /// rather than shown to them, passes true. Required rather than defaulted so that every caller
+    /// has to choose.</param>
+    public static IQueryable<Work> Reachable(AppDbContext db, string userId, int? shipId, bool includePrivate)
     {
         var watchedShipIds = WatchedShipIdsOf(db, userId);
         var addedWorkIds = AddedWorkIdsOf(db, userId);
         var removedWorkIds = RemovedWorkIdsOf(db, userId);
+        var hiddenWorkIds = HiddenWorkIdsOf(db, userId);
 
         // Membership is ShipWork, never the work's own relationship tags: AO3 tag synonyms mean a
         // work returned by the canonical tag can render a synonym in its own blurb, so filtering
         // on tags would silently drop it. See the remarks on ShipWork.
         // A work the reader removed is out whatever carries it: removing is the reader saying no to
         // this one work, and a followed ship saying yes to every work in a tag cannot outvote that.
-        return db.Works.Where(w => !w.IsDeleted && !removedWorkIds.Contains(w.Id) && (
-            w.Ships.Any(sw => watchedShipIds.Contains(sw.ShipId) && (shipId == null || sw.ShipId == shipId))
-            || (shipId == null && addedWorkIds.Contains(w.Id))));
+        return db.Works.Where(w => !w.IsDeleted && !removedWorkIds.Contains(w.Id)
+            && (includePrivate || !hiddenWorkIds.Contains(w.Id))
+            && (
+                w.Ships.Any(sw => watchedShipIds.Contains(sw.ShipId) && (shipId == null || sw.ShipId == shipId))
+                || (shipId == null && addedWorkIds.Contains(w.Id))));
     }
+
+    /// <summary>
+    /// The works one reader keeps behind their PIN: favorites marked private. A favorite only, so a
+    /// stray flag left on a row whose mark came off hides nothing.
+    /// </summary>
+    public static IQueryable<long> HiddenWorkIdsOf(AppDbContext db, string userId) =>
+        db.UserWorkStates
+            .Where(s => s.UserId == userId && s.IsPrivate && s.FavoritedAt != null)
+            .Select(s => s.WorkId);
 
     /// <summary>
     /// The works one user is shown, optionally narrowed to a single ship — <see cref="Reachable"/>
@@ -81,7 +98,8 @@ public static class WorkQueries
     /// are deliberately not part of the test: a requested file is listed by the Downloads page
     /// whatever the tag does, and its work is <see cref="Reachable"/>.
     /// </remarks>
-    public static IQueryable<Work> Library(AppDbContext db, string userId, int? shipId)
+    /// <param name="includePrivate">As on <see cref="Reachable"/>.</param>
+    public static IQueryable<Work> Library(AppDbContext db, string userId, int? shipId, bool includePrivate)
     {
         var watchedShipIds = WatchedShipIdsOf(db, userId);
         var myStates = StatesOf(db, userId);
@@ -89,7 +107,7 @@ public static class WorkQueries
 
         // An added work is listed for as long as the reader keeps it added, marked or not: adding
         // it was the reader saying they want it, and no sweep can take that back.
-        return Reachable(db, userId, shipId).Where(w =>
+        return Reachable(db, userId, shipId, includePrivate).Where(w =>
             w.Ships.Any(sw => watchedShipIds.Contains(sw.ShipId)
                 && (shipId == null || sw.ShipId == shipId)
                 && sw.MissingSinceAt == null)

@@ -112,9 +112,9 @@ public static class StatsQueries
     /// <see cref="ReadingStatus.None"/> and a null rating, which are already the values that mean
     /// "this reader has said nothing" — see <see cref="WorkQueries.ApplyFilter"/>.
     /// </remarks>
-    public static IQueryable<ShipStatsRow> PerShip(AppDbContext db, string userId, int? shipId)
+    public static IQueryable<ShipStatsRow> PerShip(AppDbContext db, string userId, int? shipId, bool includePrivate)
     {
-        var library = WorkQueries.Library(db, userId, shipId);
+        var library = WorkQueries.Library(db, userId, shipId, includePrivate);
         var states = WorkQueries.StatesOf(db, userId);
         var watchedShipIds = WorkQueries.WatchedShipIdsOf(db, userId);
 

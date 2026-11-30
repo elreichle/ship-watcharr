@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Ao3Tracker.Api.Data;
 using Ao3Tracker.Api.Dtos;
 using Ao3Tracker.Api.Models;
+using Ao3Tracker.Api.Services.PrivateFavorites;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -53,7 +54,8 @@ public class StatsController : ControllerBase
             return NotFound();
         }
 
-        var library = WorkQueries.Library(_db, userId, shipId);
+        var showsPrivate = await this.ShowsPrivateFavoritesAsync(ct);
+        var library = WorkQueries.Library(_db, userId, shipId, showsPrivate);
         var myStates = WorkQueries.StatesOf(_db, userId);
 
         // Deliberately several small aggregates rather than one fused GROUP BY: each of these
@@ -67,7 +69,7 @@ public class StatsController : ControllerBase
         var readWordCount = await StatsQueries.Read(library, myStates).SumAsync(w => (long)w.WordCount, ct);
 
         var watchedShips = await StatsQueries.WatchedShips(_db, userId, shipId).ToListAsync(ct);
-        var shipStats = await StatsQueries.PerShip(_db, userId, shipId).ToListAsync(ct);
+        var shipStats = await StatsQueries.PerShip(_db, userId, shipId, showsPrivate).ToListAsync(ct);
         var months = await StatsQueries.WorksByUpdatedMonth(library).ToListAsync(ct);
         var ratings = await StatsQueries.RatingMix(library).ToListAsync(ct);
         var kudosBuckets = await StatsQueries.KudosDistribution(library).ToListAsync(ct);

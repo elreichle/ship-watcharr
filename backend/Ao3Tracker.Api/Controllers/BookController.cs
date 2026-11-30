@@ -4,6 +4,7 @@ using Ao3Tracker.Api.Models;
 using Ao3Tracker.Api.Services.Books;
 using Ao3Tracker.Api.Services.Downloads;
 using Ao3Tracker.Api.Services.Html;
+using Ao3Tracker.Api.Services.PrivateFavorites;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -96,7 +97,7 @@ public class BookController : ControllerBase
     /// </summary>
     private async Task<(StoredCopy.Found? Copy, ActionResult? Refused)> OpenableAsync(int id, CancellationToken ct)
     {
-        switch (await _copies.ResolveAsync(id, CurrentUserId, ct))
+        switch (await _copies.ResolveAsync(id, CurrentUserId, await this.ShowsPrivateFavoritesAsync(ct), ct))
         {
             case StoredCopy.Found { Format: Ao3DownloadFormat.Epub } found:
                 return (found, null);

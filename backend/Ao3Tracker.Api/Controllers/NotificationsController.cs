@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Ao3Tracker.Api.Data;
 using Ao3Tracker.Api.Dtos;
 using Ao3Tracker.Api.Models;
+using Ao3Tracker.Api.Services.PrivateFavorites;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -77,7 +78,7 @@ public class NotificationsController : ControllerBase
         // unchecked context, and a negative offset is a provider error rather than that empty page.
         var offset = (long)(page - 1) * pageSize;
 
-        var mine = Mine(unreadOnly);
+        var mine = await MineAsync(unreadOnly, ct);
 
         var totalCount = await mine.CountAsync(ct);
 
@@ -102,7 +103,7 @@ public class NotificationsController : ControllerBase
     /// <summary>How many the caller has not read — the number the shell polls for.</summary>
     [HttpGet("unread-count")]
     public async Task<ActionResult<UnreadNotificationsDto>> GetUnreadCount(CancellationToken ct = default) =>
-        Ok(new UnreadNotificationsDto(await Mine(unreadOnly: true).CountAsync(ct)));
+        Ok(new UnreadNotificationsDto(await (await MineAsync(unreadOnly: true, ct)).CountAsync(ct)));
 
     /// <summary>
     /// Marks the named notifications read, and answers with the count that survived.
@@ -135,18 +136,18 @@ public class NotificationsController : ControllerBase
             return ValidationProblem(ModelState);
         }
 
-        await MarkReadAsync(Mine(unreadOnly: true).Where(n => ids.Contains(n.Id)), ct);
+        await MarkReadAsync((await MineAsync(unreadOnly: true, ct)).Where(n => ids.Contains(n.Id)), ct);
 
-        return Ok(new UnreadNotificationsDto(await Mine(unreadOnly: true).CountAsync(ct)));
+        return Ok(new UnreadNotificationsDto(await (await MineAsync(unreadOnly: true, ct)).CountAsync(ct)));
     }
 
     /// <summary>Marks everything the caller has read, and answers with the count that survived — zero.</summary>
     [HttpPost("mark-all-read")]
     public async Task<ActionResult<UnreadNotificationsDto>> MarkAllRead(CancellationToken ct = default)
     {
-        await MarkReadAsync(Mine(unreadOnly: true), ct);
+        await MarkReadAsync(await MineAsync(unreadOnly: true, ct), ct);
 
-        return Ok(new UnreadNotificationsDto(await Mine(unreadOnly: true).CountAsync(ct)));
+        return Ok(new UnreadNotificationsDto(await (await MineAsync(unreadOnly: true, ct)).CountAsync(ct)));
     }
 
     /// <summary>
@@ -157,12 +158,19 @@ public class NotificationsController : ControllerBase
     /// one predicate rather than four. A read that forgot it would not merely leak a count: the
     /// mark-read endpoints take ids, so it would let one reader mark another's list read.
     /// </remarks>
-    private IQueryable<Notification> Mine(bool unreadOnly)
+    /// <remarks>
+    /// A notification about one of the caller's private favorites is left out while they are
+    /// locked, unread count included, so the badge cannot give one away.
+    /// </remarks>
+    private async Task<IQueryable<Notification>> MineAsync(bool unreadOnly, CancellationToken ct)
     {
         var userId = CurrentUserId;
+        var showsPrivate = await this.ShowsPrivateFavoritesAsync(ct);
+        var hiddenWorkIds = WorkQueries.HiddenWorkIdsOf(_db, userId);
 
         return _db.Notifications
             .Where(n => n.UserId == userId)
+            .Where(n => showsPrivate || !hiddenWorkIds.Contains(n.WorkId))
             .Where(n => !unreadOnly || n.ReadAt == null);
     }
 

@@ -71,7 +71,9 @@ public record WorkListItemDto(
 /// <param name="FavoritedAt">When the reader marked the work a favorite, or null while it is not
 /// one. <see cref="IsFavorite"/> is the same fact as a flag, for callers that only want to know
 /// whether.</param>
-public record WorkStateDto(string Status, int? Rating, string? Note, DateTime? FavoritedAt = null)
+/// <param name="IsPrivate">Whether the favorite is kept behind the reader's PIN. Always false on a
+/// work that is not a favorite.</param>
+public record WorkStateDto(string Status, int? Rating, string? Note, DateTime? FavoritedAt = null, bool IsPrivate = false)
 {
     /// <summary>What a reader who has said nothing about a work has said about it.</summary>
     public static readonly WorkStateDto Cleared = new(nameof(ReadingStatus.None), null, null);
@@ -87,11 +89,16 @@ public record WorkStateDto(string Status, int? Rating, string? Note, DateTime? F
 /// <param name="IsFavorite">Whether the work is to be one of the caller's favorites. A flag on the
 /// way in even though storage keeps a date: when the mark went on is the server's to remember, and
 /// a client re-sending the whole state must not be able to move it.</param>
+/// <param name="IsPrivate">Whether the favorite is to be kept behind the reader's PIN. Omitted, it
+/// keeps whatever the stored favorite says, so a control that knows nothing about privacy cannot
+/// make a private favorite public by saving a rating. Ignored, and cleared, when
+/// <paramref name="IsFavorite"/> is false.</param>
 public record SetWorkStateRequest(
     string? Status = null,
     int? Rating = null,
     string? Note = null,
-    bool IsFavorite = false);
+    bool IsFavorite = false,
+    bool? IsPrivate = null);
 
 /// <summary>
 /// Everything this instance holds about one work — a strict superset of <see cref="WorkListItemDto"/>,

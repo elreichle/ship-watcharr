@@ -4,6 +4,7 @@ using Ao3Tracker.Api.Data;
 using Ao3Tracker.Api.Dtos;
 using Ao3Tracker.Api.Models;
 using Ao3Tracker.Api.Services.Downloads;
+using Ao3Tracker.Api.Services.PrivateFavorites;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -57,9 +58,13 @@ public class DownloadsController : ControllerBase
     public async Task<ActionResult<IReadOnlyList<DownloadDto>>> GetDownloads(CancellationToken ct)
     {
         var userId = CurrentUserId;
+        var showsPrivate = await this.ShowsPrivateFavoritesAsync(ct);
+        var hiddenWorkIds = WorkQueries.HiddenWorkIdsOf(_db, userId);
 
         var rows = await _db.Downloads
             .Where(d => d.UserId == userId)
+            // A private favorite's downloads are as hidden as the favorite while locked.
+            .Where(d => showsPrivate || !hiddenWorkIds.Contains(d.WorkId))
             // Tie-broken by id for the same reason the library list is: requests made in the same
             // tick share a timestamp, and without a total order they can swap places between calls.
             .OrderByDescending(d => d.RequestedAt)
@@ -103,7 +108,7 @@ public class DownloadsController : ControllerBase
         // to discover what other people's instances hold. Reachable rather than the list's Library:
         // a work that has left a followed tag can still be asked for, since a reader who wants a
         // copy of something AO3 may be about to lose is exactly who is asking.
-        var work = await WorkQueries.Reachable(_db, userId, shipId: null)
+        var work = await WorkQueries.Reachable(_db, userId, shipId: null, await this.ShowsPrivateFavoritesAsync(ct))
             .FirstOrDefaultAsync(w => w.Id == workId, ct);
 
         if (work is null) return NotFound();
@@ -149,7 +154,7 @@ public class DownloadsController : ControllerBase
     {
         StoredCopy.Found copy;
 
-        switch (await _copies.ResolveAsync(id, CurrentUserId, ct))
+        switch (await _copies.ResolveAsync(id, CurrentUserId, await this.ShowsPrivateFavoritesAsync(ct), ct))
         {
             case StoredCopy.Found found:
                 copy = found;
@@ -205,7 +210,11 @@ public class DownloadsController : ControllerBase
     {
         var userId = CurrentUserId;
 
-        var download = await _db.Downloads.FirstOrDefaultAsync(d => d.Id == id && d.UserId == userId, ct);
+        var showsPrivate = await this.ShowsPrivateFavoritesAsync(ct);
+        var hiddenWorkIds = WorkQueries.HiddenWorkIdsOf(_db, userId);
+
+        var download = await _db.Downloads.FirstOrDefaultAsync(
+            d => d.Id == id && d.UserId == userId && (showsPrivate || !hiddenWorkIds.Contains(d.WorkId)), ct);
         if (download is null) return NotFound();
 
         _db.Downloads.Remove(download);

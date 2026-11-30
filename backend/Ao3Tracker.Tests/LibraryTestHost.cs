@@ -204,6 +204,8 @@ internal sealed class LibraryTestHost : IDisposable
         services.AddScoped<AddedWorkRequests>();
         services.AddScoped<AddedWorkFetcher>();
 
+        services.AddScoped<Ao3Tracker.Api.Services.PrivateFavorites.PrivateFavoritesLock>();
+
         configure?.Invoke(services);
 
         _provider = services.BuildServiceProvider();
@@ -644,6 +646,29 @@ internal sealed class LibraryTestHost : IDisposable
             _provider.GetRequiredService<ILogger<AddedWorkWorker>>())
         .RunTickAsync(CancellationToken.None);
 
+    /// <summary>
+    /// The Cookie header every controller built after this is set sends, standing in for the
+    /// browser. Null sends none. The private-favorites tests copy an unlock's Set-Cookie into it.
+    /// </summary>
+    public string? Cookie { get; set; }
+
+    /// <summary>A private-favorites controller on a scope of its own, for the reason
+    /// <see cref="NewWorksRequest"/> gives.</summary>
+    public PrivateFavoritesController NewPrivateFavoritesRequest(ApplicationUser user)
+    {
+        var scope = _provider.CreateScope();
+        _perRequestScopes.Add(scope);
+
+        return Build(
+            new PrivateFavoritesController(
+                scope.ServiceProvider.GetRequiredService<AppDbContext>(),
+                scope.ServiceProvider.GetRequiredService<UserManager<ApplicationUser>>(),
+                scope.ServiceProvider.GetRequiredService<Ao3Tracker.Api.Services.PrivateFavorites.PrivateFavoritesLock>(),
+                scope.ServiceProvider.GetRequiredService<TimeProvider>()),
+            user,
+            scope.ServiceProvider);
+    }
+
     public SavedFiltersController SavedFilters(ApplicationUser user) => Build(new SavedFiltersController(
         _request.ServiceProvider.GetRequiredService<AppDbContext>()), user);
 
@@ -729,6 +754,7 @@ internal sealed class LibraryTestHost : IDisposable
             RequestServices = services ?? _request.ServiceProvider,
             User = new ClaimsPrincipal(identity),
         };
+        if (Cookie is not null) http.Request.Headers.Cookie = Cookie;
 
         controller.ControllerContext = new ControllerContext { HttpContext = http };
         return controller;
