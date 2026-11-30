@@ -49,6 +49,9 @@ public abstract class AppDbContext : IdentityDbContext<ApplicationUser>
     // scraped once for everyone following it, so there is no per-user login for it to use.
     public DbSet<Ao3InstanceCredential> Ao3InstanceCredentials => Set<Ao3InstanceCredential>();
 
+    // Instance-level too — the one mail account reset links are sent from. See EmailSettings.
+    public DbSet<EmailSettings> EmailSettings => Set<EmailSettings>();
+
     // Scheduling
     public DbSet<ScrapeJob> ScrapeJobs => Set<ScrapeJob>();
     public DbSet<ScrapeRun> ScrapeRuns => Set<ScrapeRun>();

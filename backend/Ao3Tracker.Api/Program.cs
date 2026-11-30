@@ -5,11 +5,13 @@ using Ao3Tracker.Api.Models;
 using Ao3Tracker.Api.Services.AddedWorks;
 using Ao3Tracker.Api.Services.Credentials;
 using Ao3Tracker.Api.Services.Downloads;
+using Ao3Tracker.Api.Services.Email;
 using Ao3Tracker.Api.Services.Scraping;
 using Ao3Tracker.Api.Services.Settings;
 using Ao3Tracker.Api.Services.Storage;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -87,6 +89,10 @@ builder.Services
 
 builder.Services.AddAuthorization();
 
+// Reset links expire an hour after they are sent, not Identity's default of a day: the link sits in
+// an inbox, and the shorter it works, the less a forwarded or leaked email is worth.
+builder.Services.Configure<DataProtectionTokenProviderOptions>(o => o.TokenLifespan = PasswordResetMailer.TokenLifespan);
+
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.Cookie.Name = "Ao3Tracker.Auth";
@@ -118,6 +124,29 @@ builder.Services.AddDataProtection()
 
 // ---- Private favorites: the PIN, and the cookie that says this browser has entered it ----
 builder.Services.AddScoped<Ao3Tracker.Api.Services.PrivateFavorites.PrivateFavoritesLock>();
+
+// ---- Email (password reset links) ----
+// Scoped like the AO3 credential store: it reads and writes through the request's DbContext.
+builder.Services.AddScoped<EmailSettingsStore>();
+builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
+builder.Services.AddScoped<PasswordResetMailer>();
+
+// The signed-out reset endpoints are the only ones anyone can call without an account, and one of
+// them sends mail. Ten tries per client address per quarter hour is plenty for a person and too few
+// to use the instance to flood inboxes. Behind a reverse proxy every client shares the proxy's
+// address, which makes this a limit on the whole instance — still generous for a handful of readers.
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy(Ao3Tracker.Api.Controllers.PasswordResetController.RateLimitPolicy, http =>
+        System.Threading.RateLimiting.RateLimitPartition.GetFixedWindowLimiter(
+            http.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new System.Threading.RateLimiting.FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(15),
+            }));
+});
 
 // ---- AO3 credential storage ----
 builder.Services.AddScoped<IAo3InstanceCredentialStore, Ao3InstanceCredentialStore>();
@@ -323,6 +352,7 @@ app.UseStaticFiles();
 
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 
 app.MapControllers();
 app.MapHealthChecks("/healthz");

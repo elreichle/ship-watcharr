@@ -18,7 +18,11 @@ wording.
   `ShipVerificationWorker`, confirms newly followed tags against the archive.
 - **Auth**, two independent concerns:
   1. *Dashboard login*: cookie-based ASP.NET Core Identity, multi-user, with `IsAdmin` on
-     `ApplicationUser`. The first registered account gets it automatically.
+     `ApplicationUser`. The first registered account gets it automatically. A forgotten password
+     is reset by an emailed link when an admin has saved SMTP settings under **System → Email**
+     (`PasswordResetController`, `PasswordResetMailer`; Identity's own one-hour token, base64url in
+     the link, built on the saved site address rather than the request's Host header), or on the
+     server with the `reset-password` command.
   2. *The AO3 login*: one username/password for the whole deployment (`Ao3InstanceCredential`, a
      single row held to one by a check constraint), saved by an admin under **System**, encrypted
      at rest with the Data Protection API, and never returned to the client after saving. The
@@ -167,6 +171,8 @@ Global (from AO3):
   first reached its end without seeing it.
 - `Ao3InstanceCredentials`: the one AO3 login, single row by check constraint.
   `EncryptedPassword` and `EncryptedSessionCookie` are Data-Protection-encrypted.
+- `EmailSettings`: the one SMTP account password reset links are sent from, single row by check
+  constraint. `EncryptedSmtpPassword` is Data-Protection-encrypted. No row means no email reset.
 - `WorkDownloadFiles`: downloaded files on disk, keyed by (work, format, work version).
 
 Per-user:

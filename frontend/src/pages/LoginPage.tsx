@@ -1,7 +1,7 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
-import { ApiError } from '../api/client';
+import { api, ApiError } from '../api/client';
 import { AuthFrame } from '../components/AuthFrame';
 
 export function LoginPage() {
@@ -11,6 +11,15 @@ export function LoginPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Off until the server says otherwise: a link to a reset that cannot send mail is worse than none.
+  const [canResetByEmail, setCanResetByEmail] = useState(false);
+
+  useEffect(() => {
+    api
+      .getPasswordResetAvailability()
+      .then(({ available }) => setCanResetByEmail(available))
+      .catch(() => undefined);
+  }, []);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -62,6 +71,11 @@ export function LoginPage() {
         {error && (
           <p className="error" role="alert">
             {error}
+          </p>
+        )}
+        {canResetByEmail && (
+          <p className="hint">
+            <Link to="/forgot-password">Forgot password?</Link>
           </p>
         )}
         <button type="submit" disabled={submitting}>

@@ -49,6 +49,7 @@ export const NAV_SECTIONS: NavSection[] = [
     adminOnly: true,
     children: [
       { label: 'AO3', to: '/system/ao3' },
+      { label: 'Email', to: '/system/email' },
       { label: 'Database', to: '/system/database' },
     ],
   },

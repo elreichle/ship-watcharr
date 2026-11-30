@@ -150,6 +150,28 @@ export interface WatchedShipsResponse {
  * The one AO3 login this deployment scrapes as. Status only — the password and the session cookie
  * never leave the server, and no endpoint reads them back.
  */
+/** System → Email. The password is never sent back; every field but `isConfigured` is null until saved. */
+export interface EmailSettings {
+  isConfigured: boolean;
+  smtpHost: string | null;
+  smtpPort: number | null;
+  smtpUsername: string | null;
+  fromAddress: string | null;
+  /** The address reset links point at, e.g. https://ships.example.com. */
+  siteAddress: string | null;
+  updatedAt: string | null;
+}
+
+export interface SaveEmailSettingsInput {
+  smtpHost: string;
+  smtpPort: number;
+  smtpUsername: string;
+  /** Blank keeps the stored password. */
+  smtpPassword: string;
+  fromAddress: string;
+  siteAddress: string;
+}
+
 export interface InstanceAo3Credential {
   hasCredential: boolean;
   ao3Username: string | null;

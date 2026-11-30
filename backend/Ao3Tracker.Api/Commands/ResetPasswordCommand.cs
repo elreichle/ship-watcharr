@@ -7,10 +7,10 @@ namespace Ao3Tracker.Api.Commands;
 
 /// <summary>
 /// <c>dotnet Ao3Tracker.Api.dll reset-password &lt;username&gt;</c>: the way back in for someone who
-/// has forgotten their password. There is no email reset (email is optional, and an instance need
-/// not be able to send mail), and when the forgotten account is the only admin there is nobody in
-/// the app who could reset it for them — so this runs on the server, where reaching the shell is
-/// what proves you own the instance.
+/// has forgotten their password and cannot use the emailed link (PasswordResetController): email
+/// is optional per account, an instance need not be able to send mail, and when the forgotten
+/// account is the only admin there may be nobody in the app who could fix that for them — so this
+/// runs on the server, where reaching the shell is what proves you own the instance.
 /// </summary>
 /// <remarks>
 /// The new password is generated rather than accepted as an argument, so it never sits in a shell

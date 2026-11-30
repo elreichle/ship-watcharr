@@ -5,6 +5,8 @@ import { ProtectedRoute } from './components/ProtectedRoute';
 import { AdminRoute } from './components/AdminRoute';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
+import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { WorksPage } from './pages/WorksPage';
 import { WorkDetailPage } from './pages/WorkDetailPage';
 import { ReaderPage } from './pages/ReaderPage';
@@ -19,6 +21,7 @@ import { AppearanceSettingsPage } from './pages/AppearanceSettingsPage';
 import { DownloadSettingsPage } from './pages/DownloadSettingsPage';
 import { Ao3SettingsPage } from './pages/Ao3SettingsPage';
 import { AdminDatabasePage } from './pages/AdminDatabasePage';
+import { EmailSettingsPage } from './pages/EmailSettingsPage';
 
 export default function App() {
   return (
@@ -27,6 +30,9 @@ export default function App() {
         {/* Auth pages render without the shell — there is nothing to navigate to yet. */}
         <Route path="/login" element={<LoginPage />} />
         <Route path="/register" element={<RegisterPage />} />
+        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+        {/* Where an emailed reset link lands. Its path is built by the server's PasswordResetMailer. */}
+        <Route path="/reset-password" element={<ResetPasswordPage />} />
 
         <Route
           element={
@@ -65,6 +71,14 @@ export default function App() {
             element={
               <AdminRoute>
                 <Ao3SettingsPage />
+              </AdminRoute>
+            }
+          />
+          <Route
+            path="/system/email"
+            element={
+              <AdminRoute>
+                <EmailSettingsPage />
               </AdminRoute>
             }
           />

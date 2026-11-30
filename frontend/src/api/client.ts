@@ -12,6 +12,7 @@ import type {
   DatabaseStatus,
   Download,
   DownloadFormat,
+  EmailSettings,
   FilterVocabulary,
   InstanceAo3Credential,
   PagedResult,
@@ -19,6 +20,7 @@ import type {
   SavedFilter,
   SavedFilterAuthor,
   SavedFilterTag,
+  SaveEmailSettingsInput,
   SaveFilterInput,
   ScrapeJob,
   ScrapeRun,
@@ -170,6 +172,22 @@ export const api = {
   logout: () => request<void>('/auth/logout', { method: 'POST' }),
 
   me: () => request<CurrentUser>('/auth/me'),
+
+  /** Whether the sign-in page should offer "Forgot password?" — true once System → Email is set up. */
+  getPasswordResetAvailability: () =>
+    request<{ available: boolean }>('/auth/password-reset'),
+
+  requestPasswordReset: (usernameOrEmail: string) =>
+    request<{ message: string }>('/auth/password-reset/request', {
+      method: 'POST',
+      body: JSON.stringify({ usernameOrEmail }),
+    }),
+
+  completePasswordReset: (userId: string, token: string, newPassword: string) =>
+    request<void>('/auth/password-reset/complete', {
+      method: 'POST',
+      body: JSON.stringify({ userId, token, newPassword }),
+    }),
 
   getAccountEmail: () => request<AccountEmail>('/account/email'),
 
@@ -469,6 +487,19 @@ export const api = {
     request<ScrapingIdentity>('/admin/scraping/pause', {
       method: 'PUT',
       body: JSON.stringify({ paused }),
+    }),
+
+  getEmailSettings: () => request<EmailSettings>('/admin/email'),
+
+  saveEmailSettings: (input: SaveEmailSettingsInput) =>
+    request<EmailSettings>('/admin/email', { method: 'PUT', body: JSON.stringify(input) }),
+
+  removeEmailSettings: () => request<EmailSettings>('/admin/email', { method: 'DELETE' }),
+
+  sendTestEmail: (to: string | null) =>
+    request<{ message: string }>('/admin/email/test', {
+      method: 'POST',
+      body: JSON.stringify({ to: to?.trim() || null }),
     }),
 
   getDatabaseStatus: () => request<DatabaseStatus>('/admin/database'),

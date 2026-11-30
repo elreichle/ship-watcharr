@@ -111,8 +111,25 @@ stored AO3 login is encrypted with the keys inside it.
 
 ### Forgotten password
 
-There is no email reset. Whoever runs the server can reset any account from the folder that holds
-`docker-compose.yml`:
+**By email.** If an admin has set up **System → Email**, the sign-in page shows **Forgot
+password?**. It emails a link to the address saved under **Settings → Account**. The link works
+once and expires after an hour. Choosing a new password through it clears any lockout and signs
+that account out everywhere else. Accounts with no email saved can't use it.
+
+To turn it on with Gmail:
+
+1. Turn on 2-Step Verification for the Google account.
+2. Create an app password at myaccount.google.com → Security → App passwords. Your normal Gmail
+   password will not work.
+3. Under **System → Email**, enter `smtp.gmail.com`, port `587`, the full Gmail address and the
+   app password. Check **Site address**: it is where the emailed link points, so it has to be an
+   address people can open wherever they read their email. Save, then send a test.
+
+No extra container or open port is needed. The app connects out to the mail server itself. The
+app password is stored encrypted in the database, like the AO3 login, and is never shown again.
+
+**On the server.** This always works, with or without email. Whoever runs the server can reset any
+account from the folder that holds `docker-compose.yml`:
 
 ```
 docker compose exec app dotnet Ao3Tracker.Api.dll reset-password <username>
