@@ -59,13 +59,25 @@ public class PrivateFavoritesController : ControllerBase
                 $"A PIN is {PrivateFavoritesLock.MinPinLength} to {PrivateFavoritesLock.MaxPinLength} digits.");
         }
 
+        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+
+        // The password is checked against the same lockout as signing in, sharing its counter, so
+        // a signed-in browser cannot use this endpoint to guess the password at leisure.
+        if (await _userManager.IsLockedOutAsync(user))
+        {
+            return Problem(statusCode: StatusCodes.Status429TooManyRequests,
+                detail: "Too many wrong passwords, so this account is locked for a while. Try again later.");
+        }
+
         if (string.IsNullOrEmpty(request.CurrentPassword)
             || !await _userManager.CheckPasswordAsync(user, request.CurrentPassword))
         {
+            await _userManager.AccessFailedAsync(user);
             ModelState.AddModelError(nameof(request.CurrentPassword), "That isn't your account password.");
+            return ValidationProblem(ModelState);
         }
 
-        if (!ModelState.IsValid) return ValidationProblem(ModelState);
+        await _userManager.ResetAccessFailedCountAsync(user);
 
         await _lock.SetPinAsync(HttpContext, user, request.Pin, ct);
 
