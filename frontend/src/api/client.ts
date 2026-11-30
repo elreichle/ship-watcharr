@@ -1,5 +1,6 @@
 import type {
   AccountEmail,
+  AddedWork,
   AccountPreferences,
   Ao3TagType,
   BackfillRestarted,
@@ -276,6 +277,22 @@ export const api = {
    * Everything this reader has asked for, newest first. Not scoped to what they still watch — a
    * download is a request they made, and hiding one with its ship would strand the file.
    */
+  /** The reader's links still on their way in, and the ones that failed. */
+  getAddedWorks: () => request<AddedWork[]>('/added-works', undefined, Array.isArray),
+
+  /** Adds the work a link names to the favorites. Answers pending unless it is already in the library. */
+  addWorkByLink: (url: string) =>
+    request<AddedWork>('/added-works', { method: 'POST', body: JSON.stringify({ url }) }),
+
+  /**
+   * Takes a work out of the reader's library for good, with everything they recorded about it.
+   * Followed ships no longer bring it back; pasting its link on the Favorites page does.
+   */
+  removeFromLibrary: (workId: number) =>
+    request<void>(`/works/${workId}/remove-from-library`, { method: 'POST' }),
+
+  deleteAddedWork: (id: number) => request<void>(`/added-works/${id}`, { method: 'DELETE' }),
+
   getDownloads: () => request<Download[]>('/downloads', undefined, Array.isArray),
 
   /**

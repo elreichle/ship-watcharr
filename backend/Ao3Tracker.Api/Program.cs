@@ -2,6 +2,7 @@ using System.Net;
 using Ao3Tracker.Api.Commands;
 using Ao3Tracker.Api.Data;
 using Ao3Tracker.Api.Models;
+using Ao3Tracker.Api.Services.AddedWorks;
 using Ao3Tracker.Api.Services.Credentials;
 using Ao3Tracker.Api.Services.Downloads;
 using Ao3Tracker.Api.Services.Scraping;
@@ -251,6 +252,12 @@ builder.Services.AddScoped<StoredCopyResolver>();
 // disagree about what "already asked for" means.
 builder.Services.AddScoped<DownloadRequests>();
 
+// ---- Works added by their links ----
+// Scoped like the fetchers above: the request half runs in the controller's scope, the fetch half
+// in a scope of the worker's own per request.
+builder.Services.AddScoped<AddedWorkRequests>();
+builder.Services.AddScoped<AddedWorkFetcher>();
+
 // ---- Background workers ----
 // Singleton, and registered before the worker that waits on it: the signal is the one piece of
 // state a scoped request and the long-lived worker have to share.
@@ -266,6 +273,11 @@ builder.Services.AddHostedService<DownloadWorker>();
 // The same gate again, and the same rate limiter: reading a work's own page is one more request
 // this instance makes to AO3, and the least urgent of the three.
 builder.Services.AddHostedService<WorkDetailWorker>();
+
+// And again: a work a reader pasted the link of, read promptly and at the front of the gate,
+// because they are watching for it.
+builder.Services.AddSingleton<AddedWorkWakeSignal>();
+builder.Services.AddHostedService<AddedWorkWorker>();
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();

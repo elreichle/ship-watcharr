@@ -31,6 +31,7 @@ public abstract class AppDbContext : IdentityDbContext<ApplicationUser>
     public DbSet<SavedWorkFilterAuthor> SavedWorkFilterAuthors => Set<SavedWorkFilterAuthor>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<ReadingPosition> ReadingPositions => Set<ReadingPosition>();
+    public DbSet<AddedWork> AddedWorks => Set<AddedWork>();
 
     // Global — scraped data
     public DbSet<Work> Works => Set<Work>();

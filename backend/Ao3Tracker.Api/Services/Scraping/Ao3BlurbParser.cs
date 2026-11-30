@@ -141,7 +141,7 @@ public static class Ao3BlurbParser
     /// Pulls the numeric id out of a <c>/{collection}/{id}</c> path. Tolerates absolute and relative
     /// URLs alike, and trailing segments such as <c>/works/123/chapters/456</c>.
     /// </summary>
-    private static long? TryIdFromPath(string? href, string collection)
+    internal static long? TryIdFromPath(string? href, string collection)
     {
         if (string.IsNullOrWhiteSpace(href)) return null;
 
@@ -383,7 +383,7 @@ public static class Ao3BlurbParser
     /// Splits <c>/users/{username}/pseuds/{pseud}</c>. A bare <c>/users/{username}</c> is the
     /// default pseud, where AO3 omits the redundant second segment.
     /// </summary>
-    private static (string? Username, string? Pseud) ParsePseudPath(string? href, string display)
+    internal static (string? Username, string? Pseud) ParsePseudPath(string? href, string display)
     {
         if (string.IsNullOrWhiteSpace(href)) return (null, null);
 
@@ -553,7 +553,7 @@ public static class Ao3BlurbParser
     /// <c>dd.kudos</c> means the work has no kudos yet, while a missing <c>dd.chapters</c> means the
     /// markup changed.
     /// </summary>
-    private static int? ParseInt(string? text)
+    internal static int? ParseInt(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
 

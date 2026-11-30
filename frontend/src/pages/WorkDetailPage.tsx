@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../api/client';
 import type { Ao3TagType, ReadingStatus, WorkDetail, WorkState } from '../api/types';
 import { EmptyState } from '../components/EmptyState';
 import { FavoriteToggle } from '../components/FavoriteToggle';
+import { RemoveFromLibrary } from '../components/RemoveFromLibrary';
 import { Icon } from '../components/Icon';
 import { RatingStars } from '../components/RatingStars';
 import { SkeletonRows } from '../components/Skeleton';
@@ -54,6 +55,7 @@ function BackToWorks() {
 export function WorkDetailPage() {
   const { workId: workIdParam } = useParams();
   const workId = Number(workIdParam);
+  const navigate = useNavigate();
 
   const [work, setWork] = useState<WorkDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -501,6 +503,8 @@ export function WorkDetailPage() {
           <dd>{new Date(work.lastSeenAt).toLocaleDateString()}</dd>
         </dl>
       </section>
+
+      <RemoveFromLibrary workId={work.id} onRemoved={() => navigate('/works', { replace: true })} />
     </div>
   );
 }

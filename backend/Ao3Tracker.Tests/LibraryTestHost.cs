@@ -3,6 +3,7 @@ using System.Security.Claims;
 using Ao3Tracker.Api.Controllers;
 using Ao3Tracker.Api.Data;
 using Ao3Tracker.Api.Models;
+using Ao3Tracker.Api.Services.AddedWorks;
 using Ao3Tracker.Api.Services.Credentials;
 using Ao3Tracker.Api.Services.Downloads;
 using Ao3Tracker.Api.Services.Scraping;
@@ -71,6 +72,9 @@ internal sealed class LibraryTestHost : IDisposable
     /// depends on.
     /// </summary>
     public DownloadWakeSignal DownloadWake { get; } = new();
+
+    /// <summary>What pasting a work's link wakes, for the worker that reads its page.</summary>
+    public AddedWorkWakeSignal AddedWorkWake { get; } = new();
 
     /// <summary>
     /// The clock every service in this fixture reads, registered as the container's TimeProvider.
@@ -193,6 +197,12 @@ internal sealed class LibraryTestHost : IDisposable
         // Shared across passes the way the real singleton is, so a test can watch a work that never
         // reads be written off and stay written off.
         services.AddSingleton<WorkDetailAttempts>();
+
+        // Works added by their links: the request half the controller runs and the fetch half the
+        // worker runs, over the same database and the same fake archive.
+        services.AddSingleton(AddedWorkWake);
+        services.AddScoped<AddedWorkRequests>();
+        services.AddScoped<AddedWorkFetcher>();
 
         configure?.Invoke(services);
 
@@ -482,7 +492,8 @@ internal sealed class LibraryTestHost : IDisposable
 
     public WorksController Works(ApplicationUser user) => Build(new WorksController(
         _request.ServiceProvider.GetRequiredService<AppDbContext>(),
-        _request.ServiceProvider.GetRequiredService<DownloadRequests>()), user);
+        _request.ServiceProvider.GetRequiredService<DownloadRequests>(),
+        _request.ServiceProvider.GetRequiredService<AddedWorkRequests>()), user);
 
     /// <summary>
     /// A works controller on a scope of its own, for the per-user state endpoints: those tests
@@ -498,7 +509,8 @@ internal sealed class LibraryTestHost : IDisposable
         return Build(
             new WorksController(
                 scope.ServiceProvider.GetRequiredService<AppDbContext>(),
-                scope.ServiceProvider.GetRequiredService<DownloadRequests>()),
+                scope.ServiceProvider.GetRequiredService<DownloadRequests>(),
+                scope.ServiceProvider.GetRequiredService<AddedWorkRequests>()),
             user,
             scope.ServiceProvider);
     }
@@ -603,6 +615,34 @@ internal sealed class LibraryTestHost : IDisposable
             user,
             scope.ServiceProvider);
     }
+
+    /// <summary>
+    /// An added-works controller on a scope of its own, for the reason <see cref="NewWorksRequest"/>
+    /// gives: a link is added through one "request" and the result read back through the next.
+    /// </summary>
+    public AddedWorksController NewAddedWorksRequest(ApplicationUser user)
+    {
+        var scope = _provider.CreateScope();
+        _perRequestScopes.Add(scope);
+
+        return Build(
+            new AddedWorksController(
+                scope.ServiceProvider.GetRequiredService<AppDbContext>(),
+                scope.ServiceProvider.GetRequiredService<AddedWorkRequests>(),
+                scope.ServiceProvider.GetRequiredService<IOptions<Ao3HttpClientOptions>>()),
+            user,
+            scope.ServiceProvider);
+    }
+
+    /// <summary>
+    /// One tick of the added-works worker, without a host or a timer — the same call its loop makes,
+    /// gates included.
+    /// </summary>
+    public Task RunAddedWorkTickAsync() => new AddedWorkWorker(
+            _provider.GetRequiredService<IServiceScopeFactory>(),
+            AddedWorkWake,
+            _provider.GetRequiredService<ILogger<AddedWorkWorker>>())
+        .RunTickAsync(CancellationToken.None);
 
     public SavedFiltersController SavedFilters(ApplicationUser user) => Build(new SavedFiltersController(
         _request.ServiceProvider.GetRequiredService<AppDbContext>()), user);

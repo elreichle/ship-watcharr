@@ -138,7 +138,7 @@ survives restarts and updates.
 | Where | What it is for |
 |---|---|
 | **Works** | Your library. Sort by last updated, kudos, hits, bookmarks, comments or word count. Search by title or author, filter by ship or by a saved filter. Set reading status, rating and notes inline, or open a work for the full tag list, publication date and summary. |
-| **Favorites** | Everything you have starred, in one list. |
+| **Favorites** | Everything you have starred, in one list. Paste a work's AO3 link here to add it, even from a ship you don't follow. It's fetched, favorited and its EPUB downloaded. |
 | **Notifications** | New works under your ships since you last looked. Mark one read, or all at once. |
 | **Filters** | Named, reusable criteria, with a live count of how many works each one matches. |
 | **Ships** | Follow and unfollow tags, see when each ship was last checked and when it is next due, whether its whole listing has been read while logged in, and when its recent works were last re-read. An admin can queue a full re-read of a ship from here. |

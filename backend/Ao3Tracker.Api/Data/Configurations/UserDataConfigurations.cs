@@ -124,6 +124,30 @@ public class NotificationConfiguration : IEntityTypeConfiguration<Notification>
     }
 }
 
+public class AddedWorkConfiguration : IEntityTypeConfiguration<AddedWork>
+{
+    public void Configure(EntityTypeBuilder<AddedWork> entity)
+    {
+        entity.HasKey(a => a.Id);
+
+        entity.Property(a => a.LastError).HasMaxLength(500);
+
+        entity.HasOne(a => a.User)
+            .WithMany()
+            .HasForeignKey(a => a.UserId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        // No relationship to Work: see the remarks on AddedWork.WorkId.
+
+        // One request per reader per work: pasting a link twice re-arms the row rather than
+        // queueing a second fetch of the same page.
+        entity.HasIndex(a => new { a.UserId, a.WorkId }).IsUnique();
+
+        // What the worker polls for.
+        entity.HasIndex(a => new { a.Status, a.NextAttemptAt });
+    }
+}
+
 public class ReadingPositionConfiguration : IEntityTypeConfiguration<ReadingPosition>
 {
     public void Configure(EntityTypeBuilder<ReadingPosition> entity)

@@ -62,8 +62,8 @@ polite, and it is not optional:
   request and leaves the hold to the gate.
 - Spaces every redirect hop like any other request. A synonym tag's `302` is a second request
   AO3 has to field.
-- Serves waiters at the gate in priority order: downloads and ship verification (somebody is
-  waiting), then scheduled ship checks, then work detail pages. Priority changes who goes next,
+- Serves waiters at the gate in priority order: downloads, ship verification and works added by
+  link (somebody is waiting), then scheduled ship checks, then work detail pages. Priority changes who goes next,
   never how far apart.
 - Spreads each job's next run so followed ships stay spread across the interval instead of
   converging on one tick.
@@ -179,6 +179,18 @@ Per-user:
   `FavoritedAt`. Kept strictly apart from `Works` so metadata updates never touch it.
 - `Downloads`: a user's request for a file, pointing at a shared `WorkDownloadFile`.
 - `Notifications`: one per follower per work a followed ship gained, with the read timestamp.
+- `AddedWorks`: a work a user added to their favorites by its AO3 link, whatever ships they
+  follow. Pending until `AddedWorkWorker` reads the work's page (through the same rate gate, at
+  interactive priority), then added: the work is written from its own page with no `ShipWork`,
+  favorited, and its EPUB queued. An added row is what makes such a work reachable for that user
+  alone (`WorkQueries.Reachable` / `Library`). Every link is fetched, even for a work the
+  instance already holds through someone else's ship, so the response never reveals what other
+  users follow. An added work that no followed ship carries is not re-read on a schedule, so its
+  stats and chapters stay as they were when it was added.
+  The same table records a work a user *removed* from their library (`Removed`): that row wins
+  over every followed ship carrying the work, so it is not listed, opened or announced to them
+  again. Removing deletes their state, downloads, reading position and notifications for it.
+  Pasting the link again is the way back.
 - `SavedWorkFilters` / `SavedWorkFilterTags` / `SavedWorkFilterAuthors`: a named, reusable set of
   criteria. Every criterion is its own typed column, because each maps 1:1 onto a column of
   `Works` the query compares against, which is what lets the same predicates serve both the list

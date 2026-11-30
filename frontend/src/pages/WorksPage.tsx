@@ -9,6 +9,7 @@ import type {
   WorkSort,
   WorkState,
 } from '../api/types';
+import { AddWorkByLink } from '../components/AddWorkByLink';
 import { EmptyState } from '../components/EmptyState';
 import { SkeletonRows } from '../components/Skeleton';
 import { WorkCard } from '../components/WorkCard';
@@ -122,6 +123,9 @@ export function WorksPage({ favorites = false }: WorksPageProps) {
   );
 
   const [result, setResult] = useState<PagedResult<WorkListItem> | null>(null);
+  // Bumped when a work added by its link lands, so the list re-reads without the query changing.
+  const [reloadToken, setReloadToken] = useState(0);
+  const reloadWorks = useCallback(() => setReloadToken((n) => n + 1), []);
   // null means "we could not find out", which is not the same as "you follow none" — saying the
   // latter when the request failed sends someone off to re-add ships they already have.
   const [ships, setShips] = useState<WatchedShip[] | null>(null);
@@ -322,6 +326,7 @@ export function WorksPage({ favorites = false }: WorksPageProps) {
     favorites,
     search,
     waitingForShips,
+    reloadToken,
   ]);
 
   /** Writes one card's state into the loaded page, leaving every other card's copy alone. */
@@ -436,6 +441,8 @@ export function WorksPage({ favorites = false }: WorksPageProps) {
   return (
     <div className="page">
       <h1>{favorites ? 'Favorites' : 'Works'}</h1>
+
+      {favorites && <AddWorkByLink onAdded={reloadWorks} />}
 
       <div className="works-controls">
         <label className="works-search">
@@ -575,7 +582,7 @@ export function WorksPage({ favorites = false }: WorksPageProps) {
             }
           >
             Press the heart on any work — in the list or on its own page — and it will be kept
-            here.
+            here. Or paste a work’s AO3 link above, even from a ship you don’t follow.
           </EmptyState>
         ) : ships !== null && ships.length === 0 ? (
           <EmptyState

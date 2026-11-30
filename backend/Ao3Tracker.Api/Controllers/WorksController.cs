@@ -2,6 +2,7 @@ using System.Security.Claims;
 using Ao3Tracker.Api.Data;
 using Ao3Tracker.Api.Dtos;
 using Ao3Tracker.Api.Models;
+using Ao3Tracker.Api.Services.AddedWorks;
 using Ao3Tracker.Api.Services.Downloads;
 using Ao3Tracker.Api.Services.Html;
 using Microsoft.AspNetCore.Authorization;
@@ -51,11 +52,13 @@ public class WorksController : ControllerBase
 
     private readonly AppDbContext _db;
     private readonly DownloadRequests _downloads;
+    private readonly AddedWorkRequests _addedWorks;
 
-    public WorksController(AppDbContext db, DownloadRequests downloads)
+    public WorksController(AppDbContext db, DownloadRequests downloads, AddedWorkRequests addedWorks)
     {
         _db = db;
         _downloads = downloads;
+        _addedWorks = addedWorks;
     }
 
     private string CurrentUserId => User.FindFirstValue(ClaimTypes.NameIdentifier)
@@ -540,6 +543,16 @@ public class WorksController : ControllerBase
 
         return Ok(new WorkStateDto(stored.Status.ToString(), stored.Rating, stored.Note, stored.FavoritedAt));
     }
+
+    /// <summary>
+    /// Takes the work out of the caller's library and keeps it out, whatever ships of theirs carry
+    /// it, along with everything they had recorded about it. 404 for a work not in their library.
+    /// See <see cref="AddedWorkRequests.RemoveFromLibraryAsync"/>; pasting the work's link on the
+    /// Favorites page is the way back.
+    /// </summary>
+    [HttpPost("{id:long}/remove-from-library")]
+    public async Task<IActionResult> RemoveFromLibrary(long id, CancellationToken ct) =>
+        await _addedWorks.RemoveFromLibraryAsync(CurrentUserId, id, ct) ? NoContent() : NotFound();
 
     /// <summary>
     /// The download a new favorite asks for, where this reader has said favorites should.

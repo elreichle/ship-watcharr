@@ -1456,6 +1456,35 @@
     min-width: 22rem;
   }
 
+  /* The Favorites page's "add by link" form, set apart from the list controls below it. */
+  .add-work-by-link {
+    display: flex;
+    flex-direction: column;
+    gap: var(--size-4-2);
+    margin-bottom: var(--size-4-6);
+  }
+
+  /* The one destructive action on a work's page: named in the error colour rather than filled
+     with it, so it reads as a warning without shouting over everything else. */
+  button.danger {
+    color: var(--text-error);
+    border-color: var(--text-error);
+  }
+
+  .remove-from-library-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--size-4-2);
+  }
+
+  .added-work-requests {
+    margin: 0;
+    padding-left: var(--size-4-5);
+    display: flex;
+    flex-direction: column;
+    gap: var(--size-2-3);
+  }
+
   .chip {
     display: inline-flex;
     align-items: center;

@@ -172,6 +172,27 @@ export interface PagedResult<T> {
  * One reader's own data about a work. A work nobody has touched carries the cleared state —
  * status "None", no rating, no note — rather than being absent, so nothing here needs a null check.
  */
+/** How far a work added by its link has got. */
+export type AddedWorkStatus = 'Pending' | 'Added' | 'Failed';
+
+/**
+ * A work the reader added to their favorites by its AO3 link. The server reads its page in the
+ * background, so a fresh one is pending and knows only the number in the link.
+ */
+export interface AddedWork {
+  id: number;
+  workId: number;
+  status: AddedWorkStatus;
+  /** The work's title once it is in; null while it is not. */
+  title: string | null;
+  requestedAt: string;
+  addedAt: string | null;
+  /** Why the last attempt did not add it — on a pending request being retried as well as a failed one. */
+  lastError: string | null;
+  /** When a pending request being retried is next tried; null when it is due now. */
+  nextAttemptAt: string | null;
+}
+
 export interface WorkState {
   status: ReadingStatus;
   /** Half-stars, 1-10, so 7 is three and a half. Null is unrated, not the lowest score. */

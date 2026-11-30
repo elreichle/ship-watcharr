@@ -35,6 +35,13 @@ public interface IWorkIngestor
     /// failure worth recording against the fetch.
     /// </returns>
     Task<bool> IngestDetailAsync(long workId, Ao3WorkPage page, CancellationToken ct = default);
+
+    /// <summary>
+    /// Writes a work from its own page alone, with no ship's claim on it — for a work a reader added
+    /// by its link. Creates the row if this instance has never seen the work.
+    /// </summary>
+    /// <returns>True where the work was new to this instance.</returns>
+    Task<bool> IngestWorkPageAsync(Ao3StandaloneWork page, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -193,6 +200,62 @@ public sealed class WorkIngestor : IWorkIngestor
         return true;
     }
 
+    /// <remarks>
+    /// <para>Both halves of what the other two methods write, from the one document: the columns a
+    /// blurb would set, and the complete tag list and publication date only the page has. So the
+    /// tags reconcile rather than only add, as <see cref="IngestDetailAsync"/>'s do, and
+    /// <see cref="Work.DetailFetchedAt"/> is stamped — the page this read is the detail page, and
+    /// leaving it unstamped would have the detail pass ask for it again.</para>
+    /// <para>No <see cref="ShipWork"/> is written. Which ships carry a work is decided only by those
+    /// ships' listings — see the remarks on <see cref="ShipWork"/> — and a work page's relationship
+    /// tags can name a synonym where the listing would name the canonical tag. A work that is in a
+    /// followed tag gains its link the next time that tag's listing is read, as any work does.</para>
+    /// <para>An empty tag list deletes nothing, for the reason <see cref="IngestDetailAsync"/>
+    /// gives.</para>
+    /// </remarks>
+    public async Task<bool> IngestWorkPageAsync(Ao3StandaloneWork page, CancellationToken ct = default)
+    {
+        var blurb = page.Work;
+        var now = _time.GetUtcNow().UtcDateTime;
+        List<Ao3WorkBlurb> one = [blurb];
+
+        var existingWorks = await LoadExistingWorksAsync(one, ct);
+        var tagsByKey = await ResolveTagsAsync(blurb.Tags, now, ct);
+        var pseudsByKey = await ResolvePseudsAsync(one, now, ct);
+        var seriesById = await ResolveSeriesAsync(one, now, ct);
+
+        var isNew = !existingWorks.TryGetValue(blurb.WorkId, out var work);
+        if (isNew)
+        {
+            work = new Work { Id = blurb.WorkId, FirstSeenAt = now };
+            _db.Works.Add(work);
+        }
+
+        Apply(work!, blurb, now);
+
+        if (blurb.Tags.Count > 0)
+        {
+            var desired = blurb.Tags
+                .Select(t => tagsByKey.GetValueOrDefault(TagKey(t.Type, t.Name)))
+                .Where(t => t is not null)
+                .Select(t => t!.Id)
+                .ToHashSet();
+
+            Reconcile(
+                work!.Tags, desired, wt => wt.TagId,
+                id => new WorkTag { WorkId = blurb.WorkId, TagId = id }, _db.WorkTags);
+        }
+
+        ApplyAuthors(work!, blurb, pseudsByKey);
+        ApplySeries(work!, blurb, seriesById, now);
+
+        if (page.PublishedAt is { } published) work!.PublishedAt = published;
+        work!.DetailFetchedAt = now;
+
+        await _db.SaveChangesAsync(ct);
+        return isNew;
+    }
+
     // ---- the work row ------------------------------------------------------------------------
 
     private static void Apply(Work work, Ao3WorkBlurb blurb, DateTime now)
@@ -327,10 +390,21 @@ public sealed class WorkIngestor : IWorkIngestor
             .Select(w => w.UserId)
             .ToListAsync(ct);
 
+        // A reader who removed one of these works from their library has said they want nothing more
+        // to do with it, and being told it arrived is something more.
+        var removed = (await _db.AddedWorks
+                .Where(a => a.Status == AddedWorkStatus.Removed && watchers.Contains(a.UserId) && workIds.Contains(a.WorkId))
+                .Select(a => new { a.UserId, a.WorkId })
+                .ToListAsync(ct))
+            .Select(a => (a.UserId, a.WorkId))
+            .ToHashSet();
+
         foreach (var userId in watchers)
         {
             foreach (var workId in workIds)
             {
+                if (removed.Contains((userId, workId))) continue;
+
                 _db.Notifications.Add(new Notification
                 {
                     UserId = userId,

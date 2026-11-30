@@ -37,15 +37,26 @@ public static class WorkQueries
     /// by looking, while 404ing the work they had rated, noted and downloaded costs them their own
     /// data with no way back at all.
     /// </remarks>
+    /// <remarks>
+    /// A work the reader removed from their library is never reachable, and a work the reader added
+    /// by its link (<see cref="AddedWork"/>) is reachable too, but only when
+    /// no ship is named: it belongs to no ship of theirs, so a feed narrowed to one never carries it
+    /// unless that ship's listing does as well.
+    /// </remarks>
     public static IQueryable<Work> Reachable(AppDbContext db, string userId, int? shipId)
     {
         var watchedShipIds = WatchedShipIdsOf(db, userId);
+        var addedWorkIds = AddedWorkIdsOf(db, userId);
+        var removedWorkIds = RemovedWorkIdsOf(db, userId);
 
         // Membership is ShipWork, never the work's own relationship tags: AO3 tag synonyms mean a
         // work returned by the canonical tag can render a synonym in its own blurb, so filtering
         // on tags would silently drop it. See the remarks on ShipWork.
-        return db.Works.Where(w => !w.IsDeleted && w.Ships.Any(sw =>
-            watchedShipIds.Contains(sw.ShipId) && (shipId == null || sw.ShipId == shipId)));
+        // A work the reader removed is out whatever carries it: removing is the reader saying no to
+        // this one work, and a followed ship saying yes to every work in a tag cannot outvote that.
+        return db.Works.Where(w => !w.IsDeleted && !removedWorkIds.Contains(w.Id) && (
+            w.Ships.Any(sw => watchedShipIds.Contains(sw.ShipId) && (shipId == null || sw.ShipId == shipId))
+            || (shipId == null && addedWorkIds.Contains(w.Id))));
     }
 
     /// <summary>
@@ -74,13 +85,34 @@ public static class WorkQueries
     {
         var watchedShipIds = WatchedShipIdsOf(db, userId);
         var myStates = StatesOf(db, userId);
+        var addedWorkIds = AddedWorkIdsOf(db, userId);
 
+        // An added work is listed for as long as the reader keeps it added, marked or not: adding
+        // it was the reader saying they want it, and no sweep can take that back.
         return Reachable(db, userId, shipId).Where(w =>
             w.Ships.Any(sw => watchedShipIds.Contains(sw.ShipId)
                 && (shipId == null || sw.ShipId == shipId)
                 && sw.MissingSinceAt == null)
-            || myStates.Any(s => s.WorkId == w.Id));
+            || myStates.Any(s => s.WorkId == w.Id)
+            || (shipId == null && addedWorkIds.Contains(w.Id)));
     }
+
+    /// <summary>
+    /// The works one reader has added by their links and that have been read — see
+    /// <see cref="AddedWork"/>. Pending and failed requests are not in it: a request is not a work.
+    /// </summary>
+    public static IQueryable<long> AddedWorkIdsOf(AppDbContext db, string userId) =>
+        db.AddedWorks
+            .Where(a => a.UserId == userId && a.Status == AddedWorkStatus.Added)
+            .Select(a => a.WorkId);
+
+    /// <summary>
+    /// The works one reader has taken out of their library — see <see cref="AddedWorkStatus.Removed"/>.
+    /// </summary>
+    public static IQueryable<long> RemovedWorkIdsOf(AppDbContext db, string userId) =>
+        db.AddedWorks
+            .Where(a => a.UserId == userId && a.Status == AddedWorkStatus.Removed)
+            .Select(a => a.WorkId);
 
     /// <summary>
     /// The ships one reader subscribes to — the whole of "whose library is this".
