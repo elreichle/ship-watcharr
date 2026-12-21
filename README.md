@@ -100,7 +100,7 @@ Open `http://localhost:8080` (or whatever `APP_PORT` you set).
    and password the instance should sign in with. It is stored encrypted and never shown again.
    Until it is saved, followed ships wait rather than run, and the Ships page tells you why.
 4. **Follow a ship.** Go to **Ships**, type a relationship tag exactly as AO3 spells it, such as
-   `Kermit the Frog/Miss Piggy`, and follow it. The tag is confirmed against the archive a moment
+   `Kermit the Frog/Miss Piggy`, or paste a link to the tag's page, and follow it. The tag is confirmed against the archive a moment
    later, synonyms are folded into their canonical tag, and the first check starts right away.
 5. **Invite people.** Send them the address. Each person registers their own account and follows
    their own ships. Anything already in the library is theirs to browse immediately.

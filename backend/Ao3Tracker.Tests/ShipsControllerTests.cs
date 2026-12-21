@@ -51,6 +51,36 @@ public class ShipsControllerTests : IDisposable
     }
 
     [Fact]
+    public async Task Following_a_link_lands_on_the_same_ship_as_typing_its_tag()
+    {
+        var emma = _host.SeedUser();
+        var sam = _host.SeedUser("sam");
+
+        Created(await _host.Ships(emma).WatchShip(new("Clarke Griffin/Lexa"), default));
+        var body = Created(await _host.Ships(sam).WatchShip(
+            new("https://archiveofourown.org/tags/Clarke%20Griffin*s*Lexa/works"), default));
+
+        Assert.Equal("Clarke Griffin/Lexa", body.TagName);
+
+        await using var db = _host.NewContext();
+        Assert.Equal(1, await db.Ships.CountAsync());
+    }
+
+    [Fact]
+    public async Task Rejects_a_link_that_is_not_to_a_tag()
+    {
+        var emma = _host.SeedUser();
+
+        var problem = Problem(await _host.Ships(emma).WatchShip(
+            new("https://archiveofourown.org/works/12345"), default));
+
+        Assert.Contains(nameof(AddWatchedShipRequest.TagName), problem.Errors.Keys);
+
+        await using var db = _host.NewContext();
+        Assert.Empty(await db.Ships.ToListAsync());
+    }
+
+    [Fact]
     public async Task Following_a_tag_wakes_the_scrape_worker()
     {
         // Without this the job is due immediately but nothing looks at it for up to a poll interval,

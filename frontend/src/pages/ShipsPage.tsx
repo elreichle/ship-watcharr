@@ -365,12 +365,12 @@ export function ShipsPage() {
         Follow a relationship tag and this instance checks it for everyone who follows it — once,
         not once per person. Enter the tag exactly as AO3 writes it, e.g.{' '}
         <code>Karen/Sheldon J. Plankton</code> for a romantic pairing or <code>Sam Winchester &amp; Dean
-        Winchester</code> for a platonic one.
+        Winchester</code> for a platonic one, or paste a link to the tag’s page on AO3.
       </p>
 
       <form className="inline-form" onSubmit={(e) => void onSubmit(e)}>
         <label className="ship-tag-field">
-          Relationship tag
+          Relationship tag or AO3 link
           <input
             name="tag"
             autoComplete="off"
@@ -378,7 +378,8 @@ export function ShipsPage() {
             value={tagName}
             onChange={(e) => setTagName(e.target.value)}
             placeholder="Buzz Lightyear/Woody Pride"
-            maxLength={200}
+            // Room for a filtered listing’s address; the API holds the tag itself to its own limit.
+            maxLength={4000}
           />
         </label>
         <button type="submit" disabled={submitting || tagName.trim() === ''}>

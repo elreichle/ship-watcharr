@@ -490,7 +490,8 @@ internal sealed class LibraryTestHost : IDisposable
         _request.ServiceProvider.GetRequiredService<AppDbContext>(),
         _request.ServiceProvider.GetRequiredService<ScraperRegistry>(),
         _request.ServiceProvider.GetRequiredService<ScrapingGate>(),
-        _request.ServiceProvider.GetRequiredService<ScrapeWakeSignal>()), user);
+        _request.ServiceProvider.GetRequiredService<ScrapeWakeSignal>(),
+        _request.ServiceProvider.GetRequiredService<IOptions<Ao3HttpClientOptions>>()), user);
 
     public WorksController Works(ApplicationUser user) => Build(new WorksController(
         _request.ServiceProvider.GetRequiredService<AppDbContext>(),

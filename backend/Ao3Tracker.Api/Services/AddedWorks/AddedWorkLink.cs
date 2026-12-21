@@ -15,10 +15,6 @@ namespace Ao3Tracker.Api.Services.AddedWorks;
 /// </remarks>
 public static class AddedWorkLink
 {
-    /// <summary>The archive's own names for itself, beside whatever this deployment is configured for.</summary>
-    private static readonly string[] Ao3Hosts =
-        ["archiveofourown.org", "ao3.org", "archiveofourown.com", "archiveofourown.net"];
-
     /// <param name="archiveUrl">The configured archive (<see cref="Ao3HttpClientOptions.BaseUrl"/>),
     /// whose host is accepted as well — a deployment pointed at a mirror reads that mirror's links.</param>
     public static long? TryParseWorkId(string? input, string archiveUrl)
@@ -33,22 +29,9 @@ public static class AddedWorkLink
         if (!text.Contains("://", StringComparison.Ordinal)) text = "https://" + text;
 
         if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || !Ao3Origin.IsWeb(uri)) return null;
-        if (!IsArchiveHost(uri.Host, archiveUrl)) return null;
+        if (!Ao3Hosts.IsArchive(uri.Host, archiveUrl)) return null;
 
         var id = Ao3BlurbParser.TryIdFromPath(uri.AbsolutePath, "works");
         return id > 0 ? id : null;
     }
-
-    private static bool IsArchiveHost(string host, string archiveUrl)
-    {
-        var bare = StripWww(host);
-
-        if (Ao3Hosts.Contains(bare, StringComparer.OrdinalIgnoreCase)) return true;
-
-        return Uri.TryCreate(archiveUrl, UriKind.Absolute, out var archive)
-            && string.Equals(bare, StripWww(archive.Host), StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static string StripWww(string host) =>
-        host.StartsWith("www.", StringComparison.OrdinalIgnoreCase) ? host[4..] : host;
 }

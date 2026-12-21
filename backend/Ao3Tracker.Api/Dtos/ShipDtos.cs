@@ -104,7 +104,8 @@ public record WatchedShipsDto(
     DateTimeOffset? Ao3PausedSince);
 
 /// <summary>
-/// A tag to start watching, exactly as AO3 renders it — <c>Donkey/Shrek (Shrek)</c>.
+/// A tag to start watching, exactly as AO3 renders it — <c>Donkey/Shrek (Shrek)</c> — or a link to
+/// its page on AO3.
 /// </summary>
 /// <remarks>
 /// Deliberately does not require a <c>/</c>. It reads like a safe check for "is this really a

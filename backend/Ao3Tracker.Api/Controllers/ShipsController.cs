@@ -6,6 +6,7 @@ using Ao3Tracker.Api.Services.Scraping;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Ao3Tracker.Api.Controllers;
 
@@ -31,17 +32,20 @@ public class ShipsController : ControllerBase
     private readonly ScraperRegistry _scraperRegistry;
     private readonly ScrapingGate _gate;
     private readonly ScrapeWakeSignal _scrapeWake;
+    private readonly Ao3HttpClientOptions _options;
 
     public ShipsController(
         AppDbContext db,
         ScraperRegistry scraperRegistry,
         ScrapingGate gate,
-        ScrapeWakeSignal scrapeWake)
+        ScrapeWakeSignal scrapeWake,
+        IOptions<Ao3HttpClientOptions> options)
     {
         _db = db;
         _scraperRegistry = scraperRegistry;
         _gate = gate;
         _scrapeWake = scrapeWake;
+        _options = options.Value;
     }
 
     private string CurrentUserId => User.FindFirstValue(ClaimTypes.NameIdentifier)
@@ -151,6 +155,20 @@ public class ShipsController : ControllerBase
         {
             ModelState.AddModelError(nameof(request.TagName), "Enter the relationship tag you want to track.");
             return ValidationProblem(ModelState);
+        }
+
+        // Before the length check, which is about the tag: a link is longer than the name it carries.
+        if (Ao3TagLink.IsLink(tagName, _options.BaseUrl))
+        {
+            if (Ao3TagLink.TryParseTagName(tagName, _options.BaseUrl) is not { } linked)
+            {
+                ModelState.AddModelError(
+                    nameof(request.TagName),
+                    "That link isn't to an AO3 tag. Paste the address of the tag's page, or type the tag itself.");
+                return ValidationProblem(ModelState);
+            }
+
+            tagName = linked;
         }
 
         if (tagName.Length > MaxTagNameLength)
