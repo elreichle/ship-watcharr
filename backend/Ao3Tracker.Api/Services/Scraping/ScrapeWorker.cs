@@ -64,6 +64,13 @@ public class ScrapeWorker : BackgroundService
     /// </summary>
     private const int FullSweepStaggerSlots = 30;
 
+    /// <summary>
+    /// How many of the latest finished runs are looked at to tell whether AO3 is refusing this
+    /// instance, and how many of them must have been turned away. See <see cref="IsRefusing"/>.
+    /// </summary>
+    internal const int RefusalWindow = 10;
+    internal const int RefusalsThatMeanRefusing = 5;
+
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<ScrapeWorker> _logger;
     private readonly Ao3HttpClientOptions _httpOptions;
@@ -90,6 +97,9 @@ public class ScrapeWorker : BackgroundService
 
     /// <summary>Last logged scraping-enabled state; null until the first check. See RunDueJobsAsync.</summary>
     private bool? _scrapingEnabled;
+
+    /// <summary>Last logged answer to whether AO3 is refusing this instance. See Ao3IsRefusingAsync.</summary>
+    private bool _refusing;
 
     /// <summary>Last logged login state; null until the first attempt. See HasSessionAsync.</summary>
     private bool? _loggedIn;
@@ -224,19 +234,37 @@ public class ScrapeWorker : BackgroundService
 
         // Ids, not entities: each job is run in a scope of its own below, and an entity tracked by
         // this scope's context has no business being written through that one.
-        var dueJobIds = await db.ScrapeJobs
+        var dueJobs = await db.ScrapeJobs
             .Where(j => j.IsEnabled)
             .Where(j => !j.NextRunAt.HasValue || j.NextRunAt.Value <= now)
             .OrderBy(j => j.NextRunAt)
-            .Select(j => j.Id)
+            .Select(j => new
+            {
+                j.Id,
+                // A backfilling ship gets no incremental pass, so its last run of any kind stands in.
+                // Without that it would sort as never checked, and go first every time.
+                LastLooked = j.Ship.BackfillState == ShipBackfillState.NotStarted
+                    || j.Ship.BackfillState == ShipBackfillState.InProgress
+                        ? j.LastRunAt
+                        : j.Ship.LastIncrementalRunAt,
+            })
             .ToListAsync(ct);
 
         // Nothing is due, so nothing needs a session. Checked before logging in rather than after:
         // an idle instance re-authenticating on a timer would be two requests an hour that read
         // nothing, which is exactly the load this scraper exists to avoid putting on AO3.
-        if (dueJobIds.Count == 0) return;
+        if (dueJobs.Count == 0) return;
 
         if (!await HasSessionAsync(scope.ServiceProvider, ct)) return;
+
+        // While AO3 answers only a few requests a day, whoever is first gets them. The ship whose
+        // new works have gone unlooked at longest goes first, and one never looked at before all of
+        // them. An attempt counts as a look even when it was refused, so the turn passes on.
+        var dueJobIds = (await Ao3IsRefusingAsync(db, ct)
+                ? dueJobs.OrderBy(j => j.LastLooked ?? DateTime.MinValue)
+                : dueJobs.AsEnumerable())
+            .Select(j => j.Id)
+            .ToList();
 
         foreach (var jobId in dueJobIds)
         {
@@ -274,6 +302,53 @@ public class ScrapeWorker : BackgroundService
             }
         }
     }
+
+    /// <summary>
+    /// Whether AO3 is turning this instance away, going by how its latest runs ended.
+    /// </summary>
+    /// <remarks>
+    /// Read from the run history rather than from the gate's count of 429s, because half of what a
+    /// bad spell looks like is requests that time out, which the gate never hears about, and because
+    /// the gate forgets everything on a restart and on any single answer.
+    /// </remarks>
+    private async Task<bool> Ao3IsRefusingAsync(AppDbContext db, CancellationToken ct)
+    {
+        var latest = await db.ScrapeRuns
+            .Where(r => r.CompletedAt != null)
+            .OrderByDescending(r => r.Id)
+            .Take(RefusalWindow)
+            .Select(r => r.StopReason)
+            .ToListAsync(ct);
+
+        var refusing = IsRefusing(latest);
+
+        if (refusing != _refusing)
+        {
+            _refusing = refusing;
+
+            if (refusing)
+            {
+                _logger.LogWarning(
+                    "AO3 is refusing most of this instance's runs. Checking ships for new works only; full "
+                    + "reads and re-reads wait until it answers again.");
+            }
+            else
+            {
+                _logger.LogInformation("AO3 is answering again. Full reads and re-reads resume.");
+            }
+        }
+
+        return refusing;
+    }
+
+    /// <summary>
+    /// Whether enough of the latest runs ended with AO3 refusing or not answering. A count rather
+    /// than a share, so one ship with a broken listing, or a new instance's first bad run, is not
+    /// mistaken for the archive.
+    /// </summary>
+    internal static bool IsRefusing(IEnumerable<string?> latestStopReasons) =>
+        latestStopReasons.Count(r => r is ScrapeStopReason.Throttled or ScrapeStopReason.Breaker)
+            >= RefusalsThatMeanRefusing;
 
     /// <summary>
     /// Establishes the AO3 session the due jobs are about to scrape as, if there is not already a
@@ -316,9 +391,11 @@ public class ScrapeWorker : BackgroundService
     ///
     /// A sweep already under way always wins: it holds a cursor, and the pages it has walked so far
     /// are worth nothing until it reaches the end of the listing, so leaving one part-finished for a
-    /// tick is leaving it part-finished for ever. That does mean a ship the sweep takes several runs
-    /// to walk gets no incremental pass while it walks — its new works are picked up when the sweep
-    /// ends, later than usual but not lost, since the watermark has not moved.
+    /// tick is leaving it part-finished for ever. The exception is while AO3 is refusing this
+    /// instance, when no walk is chosen at all: see <see cref="Ao3IsRefusingAsync"/>. That does mean
+    /// a ship the sweep takes several runs to walk gets no incremental pass while it walks — its new
+    /// works are picked up when the sweep ends, later than usual but not lost, since the watermark
+    /// has not moved.
     ///
     /// Otherwise the worker schedules one only for a ship whose whole listing has never been read
     /// logged in (<see cref="Ship.WholeListingReadLoggedInAt"/>). That walk is what puts the tag's
@@ -426,8 +503,8 @@ public class ScrapeWorker : BackgroundService
     /// <summary>
     /// Schedules a run at <c>now + interval</c>, spread at random by ±<see cref="ScheduleJitterFactor"/>.
     ///
-    /// The fallback spread, for the waits that are not about the other ships: a run deferred past
-    /// AO3's hold, a job whose scraper is missing. Random so that several such jobs do not all
+    /// The fallback spread, for the waits that are not about the other ships, such as a job whose
+    /// scraper is missing. Random so that several such jobs do not all
     /// come back on one tick. A job's ordinary next run goes through <see cref="NextRunSpreadAsync"/>
     /// instead, which places it by where the other ships already are.
     /// </summary>
@@ -549,13 +626,21 @@ public class ScrapeWorker : BackgroundService
         // A ship still working through its back catalogue keeps backfilling; everything else takes
         // the cheap newest-first pass, or a walk when one is owed — the whole listing ahead of its
         // recently revised part, since a sweep reads everything a re-read would.
+        //
+        // Unless AO3 is refusing most of what it is asked. Then walks wait, one under way or asked
+        // for by an admin included, and the few pages that get through go to new works. Waiting
+        // costs a walk nothing: its cursor and its request stay on the ship until it is chosen.
+        var walksWait = await Ao3IsRefusingAsync(db, ct);
+
         var mode = job.Ship.BackfillState is ShipBackfillState.NotStarted or ShipBackfillState.InProgress
             ? ScrapeRunMode.Backfill
-            : FullSweepIsDue(job.Ship, UtcNow)
-                ? ScrapeRunMode.FullSweep
-                : RecentSweepIsDue(job.Ship, UtcNow)
-                    ? ScrapeRunMode.RecentSweep
-                    : ScrapeRunMode.Incremental;
+            : walksWait
+                ? ScrapeRunMode.Incremental
+                : FullSweepIsDue(job.Ship, UtcNow)
+                    ? ScrapeRunMode.FullSweep
+                    : RecentSweepIsDue(job.Ship, UtcNow)
+                        ? ScrapeRunMode.RecentSweep
+                        : ScrapeRunMode.Incremental;
 
         if (!scraper.Supports(mode))
         {
@@ -673,11 +758,15 @@ public class ScrapeWorker : BackgroundService
     }
 
     /// <summary>
-    /// The next-run time for a job that ran into AO3's throttling: the end of the hold, spread the
-    /// way every other next-run time is, or the retry ceiling from now when the gate has no hold on
-    /// record — which happens when the ask was never read, and is a wait AO3 was already owed.
+    /// The next-run time for a job that ran into AO3's throttling: the end of the hold, or the
+    /// retry ceiling from now when the gate has no hold on record — which happens when the ask was
+    /// never read, and is a wait AO3 was already owed.
     /// </summary>
     /// <remarks>
+    /// Not spread, unlike every other next-run time. The jobs put back by one hold must come due
+    /// together, so that the next tick chooses among all of them. Spread at random, whichever drew
+    /// the earliest time went first, and that could be the ship AO3 had just refused.
+    ///
     /// Never sooner than a minute: a hold that ends inside this poll would otherwise be re-run on
     /// the next tick, and a run that stopped for throttling has told AO3 nothing that makes the
     /// next request more welcome than the last.
@@ -690,7 +779,7 @@ public class ScrapeWorker : BackgroundService
 
         if (remaining < TimeSpan.FromMinutes(1)) remaining = TimeSpan.FromMinutes(1);
 
-        return NextRunAfter(remaining, now);
+        return now + remaining;
     }
 
     /// <summary>

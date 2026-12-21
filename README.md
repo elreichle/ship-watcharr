@@ -70,6 +70,8 @@ honest with it. This is not a setting you can turn off. It is how the app works.
   on older works nobody has revised stay as they were at the last whole read, and an older work
   leaving a tag goes unnoticed until the next one. Either walk stops on page one when AO3's count
   already matches the library.
+- **When AO3 is refusing most requests, new works come first.** Whole reads and monthly re-reads
+  wait until it is answering again, and the ship that has waited longest is checked first.
 
 One AO3 login per instance, entered by an admin and encrypted at rest. Because the library is
 shared by everyone on the instance, there is exactly one set of requests per ship, however many

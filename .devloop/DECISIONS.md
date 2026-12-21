@@ -530,3 +530,8 @@ reviews and pushes. Anonymous AO3 captures from the loop's shell are allowed aga
 T91's notes said ingest with `announce: false`. Review of beeeed8 (reproduced in `NotificationTests`): a work posted since the last incremental pass sits on the re-read's posting-order page 1, gets linked silently, and the next incremental pass finds it already held — never announced. Now works with `UpdatedAt` > watermark are ingested announcing, the rest silently.
 Rejected: a silent re-read (one lost notification per covered ship per month). The full sweep's same gap is in BACKLOG.
 Stagger is ≤7 days rather than the sweep's whole interval, so the re-read stays roughly monthly.
+
+## 2026-12-21 — New works before walks while AO3 is refusing
+Since late November AO3 has refused or ignored almost every request. Of the 26 listing pages howl got between 12-08 and 12-21, 24 went to sweeps and re-reads and 2 to incremental passes, because an owed walk always beat the incremental pass. Now, while 5 of the last 10 finished runs ended `throttled` or `breaker`, no walk is chosen and due ships go longest-unchecked first. It sends no more requests than before.
+**Accepted cost:** stats on older works go stale for longer, and deleted works take longer to notice.
+Rejected: switching to tag feeds or changing the request rate, both asked of AO3 Support on 2026-12-07 and unanswered; proxies or rotating IPs, which evade AO3's limits.
